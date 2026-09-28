@@ -114,7 +114,7 @@ static void wifi_init(void)
     ESP_ERROR_CHECK(esp_wifi_start());
 
     /* Mejor convivencia Wi-Fi/Bluetooth en la radio compartida del ESP32 */
-    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_MIN_MODEM));
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20));
 }
 
