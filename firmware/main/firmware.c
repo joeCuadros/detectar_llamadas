@@ -35,7 +35,7 @@
  * Si quieres enviar a otra IP (ej. tu PC), pon "192.168.43.50" */
 #define UDP_TARGET_OVERRIDE  ""
 
-#define BT_DEVICE_NAME       "ESP32_HFP_UDP"
+#define BT_DEVICE_NAME       "ESP32"
 
 #define RINGBUF_SIZE         8192   /* 8 KB ~ 0.5 s de audio a 8 kHz/16 bit */
 #define UDP_PKT_BYTES        480    /* 240 muestras = 30 ms a 8 kHz */
@@ -241,7 +241,7 @@ static void bt_init(void)
     ESP_ERROR_CHECK(esp_bluedroid_init());
     ESP_ERROR_CHECK(esp_bluedroid_enable());
 
-    esp_bt_dev_set_device_name(BT_DEVICE_NAME);
+    esp_bt_gap_set_device_name(BT_DEVICE_NAME);
     ESP_ERROR_CHECK(esp_bt_gap_register_callback(gap_cb));
 
     /* Emparejamiento simple (SSP) */
