@@ -1,0 +1,24 @@
+# ESP-IDF (se instala aparte, pesa mucho)
+esp-idf-v5.4.1/
+
+# Firmware: archivos generados
+firmware/build/
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+
+# Editor / sistema
+.vscode/
+.idea/
+.cache/
+*.code-workspace
+Thumbs.db
+.DS_Store
+
+# Aplicativo (por si es una app móvil o web)
+aplicativo/node_modules/
+aplicativo/build/
+aplicativo/dist/
+aplicativo/.dart_tool/
+aplicativo/.gradle/
+aplicativo/.env
