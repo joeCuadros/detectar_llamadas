@@ -1,0 +1,34 @@
+# Registro progresivo de avance
+
+Este registro público resume el trabajo acumulado hasta el **2026-10-04**. Se publica por etapas lógicas en commits separados: esos commits documentan hitos, no simulan la cronología original del desarrollo.
+
+El alcance es documentación curada, no una publicación automática de todo el código local. Las pruebas citadas fueron ejecutadas en el workspace de desarrollo; no se garantiza reproducibilidad desde el HEAD publicado o desde un clon limpio sin la implementación/dependencias correspondientes. Los procedimientos orientan una reproducción con ese entorno, no acreditan que el lector ya tenga todos los artefactos.
+
+| Etapa | Resultado | Estado |
+|---|---|---|
+| [01 Captura](01_captura_audio.md) | Audio remoto HFP, transporte acotado y sesiones | Implementado; pruebas reales puntuales |
+| [02 DSP](02_dsp_feature_first.md) | MFCC experimental y frontend externo Whisper | Implementado; contratos distintos |
+| [03 Android](03_whisper_android.md) | ASR local, revisiones y navegación de texto | Implementado; precisión/cola pendientes |
+| [04 Evaluación](04_calidad_asr_investigacion.md) | Comparaciones, controles y auditoría de scores | Investigación realizada; sin ganador universal |
+| [05 VAD](05_vad_compatibilidad.md) | ADPCM lateral, Silero SHADOW y EOS | Implementado; cobertura desconocida residual |
+| [06 Contexto](06_contexto_clasificacion.md) | Diseño incremental y evaluación de baseline NLI | Investigado; clasificador no instalado |
+
+## Cómo leer la evidencia
+
+- **Implementado**: existe cambio funcional; no significa validado para fraude.
+- **Host/unitario**: verifica un contrato o fixture, no la llamada concurrente.
+- **Instrumentación móvil**: verifica la ejecución nativa; no generaliza a otros dispositivos.
+- **Llamada observada**: resultado de una prueba concreta, no garantía estadística.
+- **Propuesto/pendiente**: todavía no implementado o no demostrado.
+
+Los recibos detallados, audios y salidas reales permanecen en el entorno privado de evaluación. Esta publicación contiene métricas agregadas y procedimientos, no material sensible. No se atribuye WER a una llamada sin referencia humana apropiada; el guion previsto no equivale a lo efectivamente pronunciado.
+
+## Pendientes comunes
+
+1. Cobertura ASR del tail menor de un segundo sin duplicar palabras de ventanas solapadas.
+2. Precisión de negaciones, acciones y dígitos en llamadas variadas con referencias alineadas.
+3. Contexto revisable, retractaciones y cobertura explícita antes de alertas reales.
+4. Latencia p50/p95, consumo y estabilidad prolongada durante HFP + ASR + VAD + contexto.
+5. Comparación posterior con Vosk usando su frontend/contrato propio; no reusar MEL Whisper como si fuera universal.
+
+Los cambios se desarrollaron mediante implementación directa; no se generaron artefactos SDD ni aprobaciones de revisión artificiales. El modo de revisión receipt-driven está `disabled/unmanaged`.
