@@ -20,6 +20,8 @@ El alcance es documentación curada, no una publicación automática de todo el 
 | [12 Medición móvil](12_medicion_latencia_samsung.md) | 23 configuraciones, 69 inferencias medidas y puerta de calidad | Sin candidato ASR aprobado para cinco segundos |
 | [13 Optimización ASR](13_optimizacion_asr_cpu_publicacion.md) | Perfil CPU8 y publicación observable; texto idéntico en replay | Instalado; mejora parcial, 101 pruebas, cinco segundos aún pendientes |
 
+| [14 Llamada CPU8](14_prueba_llamada_cpu8.md) | Hueco de captura de 13,23 s; cinco de seis inferencias superan 5 s | Evaluación real; continuidad y cancelación pendientes |
+
 ## Cómo leer la evidencia
 
 - **Implementado**: existe cambio funcional; no significa validado para fraude.
