@@ -18,6 +18,7 @@ El alcance es documentación curada, no una publicación automática de todo el 
 | [10 Llamada legítima](10_primera_llamada_contextual.md) | Cobertura ASR completa y resultado final sin indicios; demora y regresión VAD medidas | Ajuste de cómputo instalado; repetición pendiente |
 | [11 Precisión y latencia](11_protocolo_precision_latencia.md) | Reglas de negación/actor y protocolo de cinco segundos | 40/40 contratos de desarrollo y 90 pruebas; latencia telefónica pendiente |
 | [12 Medición móvil](12_medicion_latencia_samsung.md) | 23 configuraciones, 69 inferencias medidas y puerta de calidad | Sin candidato ASR aprobado para cinco segundos |
+| [13 Optimización ASR](13_optimizacion_asr_cpu_publicacion.md) | Perfil CPU8 y publicación observable; texto idéntico en replay | Instalado; mejora parcial, 101 pruebas, cinco segundos aún pendientes |
 
 ## Cómo leer la evidencia
 
