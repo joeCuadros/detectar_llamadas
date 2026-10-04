@@ -17,6 +17,8 @@ El alcance es documentación curada, no una publicación automática de todo el 
 | [09 Reglas](09_reglas_contextuales_shadow.md) | Prototipo local SHADOW con evidencias y retractación | Instalado; evaluación sintética, no validado para fraude |
 | [10 Llamada legítima](10_primera_llamada_contextual.md) | Cobertura ASR completa y resultado final sin indicios; demora y regresión VAD medidas | Ajuste de cómputo instalado; repetición pendiente |
 
+| [11 Precisión y latencia](11_protocolo_precision_latencia.md) | Reglas de negación/actor y protocolo de cinco segundos | 40/40 contratos de desarrollo y 90 pruebas; latencia telefónica pendiente |
+
 ## Cómo leer la evidencia
 
 - **Implementado**: existe cambio funcional; no significa validado para fraude.
@@ -36,3 +38,4 @@ Los recibos detallados, audios y salidas reales permanecen en el entorno privado
 5. Comparación posterior con Vosk usando su frontend/contrato propio; no reusar MEL Whisper como si fuera universal.
 
 Los cambios se desarrollaron mediante implementación directa; no se generaron artefactos SDD ni aprobaciones de revisión artificiales. El modo de revisión receipt-driven está `disabled/unmanaged`.
+
