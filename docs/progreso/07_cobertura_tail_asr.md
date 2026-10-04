@@ -10,7 +10,7 @@ Una captura íntegra de 3069 frames MEL entregaba al ASR solo 3000: el ensamblad
 
 - JNI acepta duraciones reales de 1..3000 frames (antes 10..3000). El decoder upstream retorna texto vacío para entradas inferiores a 100 ms; no se infla `duration_ms` ni se etiqueta padding como audio real.
 - El límite nativo sigue siendo 3000 frames reales, 30 segundos.
-- Los snapshots de 1000, 2000 y 3000 frames son provisionales y reemplazables, identificados por sesión y offset fuente. Nunca se concatenan como tres evidencias distintas.
+- Los snapshots de 1000 y 2000 frames son provisionales y reemplazables, identificados por sesión y offset fuente. Nunca se concatenan como tres evidencias distintas.
 - Con EOS exactamente en 3000 frames se finaliza esa misma ventana completa.
 - Si llega otro frame real, se finalizan los primeros 2000 frames y se conservan los últimos 1000 **originales** para el siguiente contexto. No se sintetizan frames perdidos ni se reconstruye MEL desde ADPCM.
 - En EOS se finaliza cualquier cola no vacía, incluso de 1 frame. Los finales son rangos disjuntos: 3069 → 2000 + 1069; 5999 → 2000 + 2000 + 1999; 6000 → 2000 + 2000 + 2000; 6001 → 2000 + 2000 + 2001.
@@ -21,7 +21,7 @@ Una captura íntegra de 3069 frames MEL entregaba al ASR solo 3000: el ensamblad
 
 ## Compromisos y límites
 
-Esta corrección garantiza segmentación sin omisión corta en condiciones sin huecos ni sobrecarga; **no garantiza reconocimiento correcto**. Al desbordarse una ventana, finalizar 20 segundos puede cortar una frase o negación. Los snapshots provisionales mantienen hasta 30 segundos de contexto, pero eso no convierte los finales disjuntos en decodificación conjunta. No se promete una mejora WER ni una latencia nueva sin pruebas acústicas reales.
+Esta corrección garantiza segmentación sin omisión corta en condiciones sin huecos ni sobrecarga; **no garantiza reconocimiento correcto**. Al desbordarse una ventana, finalizar 20 segundos puede cortar una frase o negación. Los snapshots provisionales mantienen hasta 20 segundos de contexto; el buffer final conserva hasta 30 segundos, pero eso no convierte los finales disjuntos en decodificación conjunta. No se promete una mejora WER ni una latencia nueva sin pruebas acústicas reales.
 
 Un hueco invalida el contexto sin interpolación y mantiene la marca de incompleta. Ventanas acústicamente silenciosas siguen sujetas al comportamiento de no transcripción existente. El padding requerido por el tensor nativo no cuenta como duración real. No cambia firmware, VAD, modelo ni clasificación de fraude.
 
@@ -48,3 +48,13 @@ Se actualizó el APK con `install -r`, conservando el modelo local. La instrumen
 - `aplicativo/app/src/test/java/com/app/dectectarllamadas/MelPipelineTest.kt` y `WhisperWorkerTest.kt`: contratos deterministas.
 
 Revertir estos cambios como una unidad restablece la política anterior que omitía colas menores a un segundo. No requiere modificar grabaciones, modelos ni firmware. La siguiente etapa es el ledger contextual revisable, separado de esta corrección.
+
+## Ajuste posterior: evitar inferencia provisional de 3000 frames
+
+Una llamada real de 5712 frames mantuvo cobertura final 2000 + 2000 + 1712, pero dos inferencias provisionales de 3000 frames terminaron suprimidas y consumieron 4713,85 + 9626,97 ms (14,34 s). El resultado final llegó 16,915 s después del EOS. Son mediciones de esa llamada, no una distribución de latencias ni una predicción de ahorro.
+
+Se eliminó el disparo automático del provisional de 3000 frames. Se mantienen los provisionales 1000/2000 y la misma redistribución de matrices reales. Al llenarse el buffer se conserva, sin programar otra inferencia, hasta el siguiente frame real (finaliza prefijo de 2000) o EOS (finaliza los 3000 completos). Los heartbeats no provocan una inferencia ni alteran el buffer.
+
+**Compromiso explícito:** mientras EOS/siguiente frame no llegue no hay un nuevo resultado provisional a los 30 segundos; permanece la revisión de 20 segundos, y la memoria sigue limitada a 3000 frames. No se garantiza una latencia menor ni una mejora de exactitud antes de medir nuevamente en llamada real.
+
+Verificación preparada para este ajuste: ninguna ventana provisional de 3000 en 3069/5712 frames, final completo en EOS exactamente 3000 (incluido EOS retrasado con heartbeats), finales disjuntos 5712 → 2000 + 2000 + 1712, y comparación exacta de cada matriz final y rango fuente para 1/69/99/100/3000/3069/5712/5999/6000/6001. Resultado de este ajuste: pendiente de ejecutar Gradle y validación posterior por el integrador. Los resultados históricos anteriores no se presentan como validación de este nuevo cambio.
