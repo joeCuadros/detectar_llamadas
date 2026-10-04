@@ -50,6 +50,22 @@ Los relojes absolutos del manifiesto y del diario de lifecycle tienen orígenes
 distintos. El análisis utiliza intervalos relativos dentro de cada dominio, no
 restas directas entre sus valores absolutos.
 
+### Defecto fuente confirmado, no causa demostrada de esta llamada
+
+La inspección de solo lectura encontró otra ruta problemática: la implementación
+fijada de
+[ESP-IDF 5.4.1](https://github.com/espressif/esp-idf/blob/v5.4.1/components/bt/host/bluedroid/btc/profile/std/spp/btc_spp.c)
+puede notificar un fallo asíncrono SPP con **handle 0 y longitud −1**. El gate local
+de envío ignora esa identidad de error; esa ruta no libera el envío pendiente y
+puede dejarlo ocupado hasta la recuperación por timeout/watchdog.
+
+El defecto está confirmado **en código**, no mediante telemetría UART de la llamada:
+no se observó ese callback correlacionado con el congelamiento. No se atribuye aún
+el stall real a esa ruta ni se libera a ciegas el flight actual ante un error sin
+identidad. Podría pertenecer a una conexión anterior; tampoco hay garantía FIFO
+demostrada para resolver esa ambigüedad. Primero se requieren instrumentación,
+correlación segura por época y pruebas, antes de cambiar el manejo de error.
+
 ## Cancelación y planificación: mejora funcional, no deadline cumplido
 
 Se registraron **nueve trabajos nativos**, uno de ellos provisional cancelado.
@@ -108,9 +124,8 @@ Trabajo siguiente propuesto, **no implementado ni probado por este informe**:
 
 1. Instrumentar UART de forma acotada y correlacionar épocas fuente/socket, callbacks
    SCO, envío SPP, respuestas y congestión sin añadir I/O bloqueante al receptor.
-2. Revisar estados/errores asíncronos de SPP y quién conserva el permiso de escritura
-   pendiente, contrastando con la
-   [implementación fijada de ESP-IDF 5.4.1](https://github.com/espressif/esp-idf/blob/v5.4.1/components/bt/host/bluedroid/btc/profile/std/spp/btc_spp.c).
+2. Completar la correlación de la ruta de error asíncrono ya identificada en código
+   y probar quién conserva el permiso de escritura pendiente antes de corregirlo.
    Un error ambiguo no autoriza a liberar un envío perteneciente a otra época;
    no asumir identidad de handle ni orden FIFO sin evidencia del contrato.
 3. Repetir llamada para distinguir stall de publicación, transporte/radio y ruta
