@@ -7,8 +7,9 @@
 ## Resultado observado
 
 La prueba empleó un guion legítimo con reunión, compras, referencia de entrega,
-negaciones de peticiones y consejos de seguridad. No se dispone todavía de una
-referencia humana confirmada de lo efectivamente pronunciado: no se calcula WER.
+negaciones de peticiones y consejos de seguridad. Después del análisis inicial,
+el usuario confirmó que el interlocutor leyó el guion literalmente. Esa referencia
+permite un scoring descriptivo; no sustituye adjudicación acústica independiente.
 
 - **MEL:** 720 paquetes con CRC válido; 5712 frames; fuente de 57,1275 segundos;
   cero huecos observados y EOS recibido/escrito. El manifiesto final no marca
@@ -23,6 +24,18 @@ referencia humana confirmada de lo efectivamente pronunciado: no se calcula WER.
 - **Texto:** se conservaron conceptos de compras, pero persistieron errores en
   hora, referencia numérica, vocabulario de credenciales y negación subordinada.
   La cobertura técnica corregida no equivale a precisión lingüística resuelta.
+
+## Scoring con referencia confirmada
+
+Referencia de 75 tokens frente a 76 tokens reconocidos. Con minúsculas, eliminación
+de tildes y separación alfanumérica: **21 ediciones / 75 = WER 28 %**. Una variante
+que convierte únicamente palabras numéricas de cero a diez a dígitos da
+**20 / 75 = 26,67 %**. No divide números agrupados para reconstruir dígitos faltantes.
+
+Se incluye todo el texto capturado, por lo que palabras adicionales de preparación
+se contabilizan como inserciones. Es una llamada de desarrollo con guion confirmado,
+no una estimación de precisión general ni una evaluación independiente del audio.
+WER tampoco mide confianza ni probabilidad de fraude.
 
 ## Demora y ajuste posterior
 
