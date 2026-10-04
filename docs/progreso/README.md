@@ -15,6 +15,7 @@ El alcance es documentación curada, no una publicación automática de todo el 
 | [07 Cola ASR](07_cobertura_tail_asr.md) | Cobertura sin omitir cola corta; finales disjuntos | Implementado; llamada de repetición pendiente |
 | [08 Ledger](08_contexto_revisable.md) | Eventos aceptados, revisiones y cobertura desconocida | Implementado; gate JVM y APK correctos |
 | [09 Reglas](09_reglas_contextuales_shadow.md) | Prototipo local SHADOW con evidencias y retractación | Instalado; evaluación sintética, no validado para fraude |
+| [10 Llamada legítima](10_primera_llamada_contextual.md) | Cobertura ASR completa y resultado final sin indicios; demora y regresión VAD medidas | Ajuste de cómputo instalado; repetición pendiente |
 
 ## Cómo leer la evidencia
 

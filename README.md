@@ -31,6 +31,7 @@ La publicación se organiza en hitos lógicos, sin reconstruir fechas de commits
 7. [Corrección de cobertura de la cola ASR](docs/progreso/07_cobertura_tail_asr.md)
 8. [Eventos aceptados y contexto revisable](docs/progreso/08_contexto_revisable.md)
 9. [Reglas contextuales experimentales](docs/progreso/09_reglas_contextuales_shadow.md)
+10. [Primera llamada contextual y ajuste de demora](docs/progreso/10_primera_llamada_contextual.md)
 
 [Índice, criterios de evidencia y pendientes](docs/progreso/README.md).
 
@@ -56,9 +57,9 @@ Los modelos, toolchains y datasets se obtienen aparte; compilar no reproduce aut
 
 ## Límites y siguiente trabajo
 
-La repetición telefónica de referencia entregó 3069 frames MEL con EOS y sin huecos observados. El ASR entonces procesó 3000 y omitió 690 ms. La etapa 07 corrige esa omisión con finales disjuntos de 2000 + 1069 frames; falta repetir la validación telefónica. Persisten sustituciones y latencia: la primera revisión apareció unos 15,94 s después del primer MEL en aquella prueba. **Transporte completo no significa transcripción correcta.**
+La repetición telefónica de referencia entregó 3069 frames MEL con EOS y sin huecos observados. El ASR entonces procesó 3000 y omitió 690 ms. La etapa 07 corrige esa omisión con finales disjuntos; la llamada de la etapa 10 confirmó cobertura completa de 5712 frames. Persisten sustituciones y latencia: la primera revisión apareció unos 15,94 s después del primer MEL en aquella prueba de referencia. **Transporte completo no significa transcripción correcta.**
 
-Último gate: **86 pruebas JVM sin fallos**, APK e instrumentación compilados e instalados conservando el modelo local. Las reglas sintéticas midieron 6,03 ms de mediana y 6,90 ms p95 en el móvil sin llamada; no es latencia total ni precisión de fraude.
+La primera llamada contextual confirmó cobertura de 5712 frames y un resultado final sin indicios, pero la final tardó 16,915 s después del EOS y el VAD auxiliar tuvo 24,193 % desconocido. Se retiraron inferencias provisionales redundantes; aún falta medir la repetición. Último gate: **87 pruebas JVM sin fallos**, APK actualizado conservando el modelo local. Las reglas sintéticas midieron 6,03 ms de mediana y 6,90 ms p95 en el móvil sin llamada; no es latencia total ni precisión de fraude.
 
 Prioridades: validar cobertura, negaciones y cifras en llamadas controladas; medir falsos avisos, demora y coste concurrente. No bloquear llamadas ni mostrar probabilidades de fraude sin calibración.
 
