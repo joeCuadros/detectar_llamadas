@@ -22,6 +22,8 @@ El alcance es documentación curada, no una publicación automática de todo el 
 
 | [14 Llamada CPU8](14_prueba_llamada_cpu8.md) | Hueco de captura de 13,23 s; cinco de seis inferencias superan 5 s | Evaluación real; continuidad y cancelación pendientes |
 
+| [15 Continuidad y cancelación](15_continuidad_cancelacion_asr.md) | Pausa/reanudación MEL y aborto cooperativo de provisionales | Instalado; 114 JVM y pruebas JNI correctas, llamada pendiente |
+
 ## Cómo leer la evidencia
 
 - **Implementado**: existe cambio funcional; no significa validado para fraude.
