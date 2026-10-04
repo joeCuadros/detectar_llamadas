@@ -59,7 +59,9 @@ Los modelos, toolchains y datasets se obtienen aparte; compilar no reproduce aut
 
 La repetición telefónica de referencia entregó 3069 frames MEL con EOS y sin huecos observados. El ASR entonces procesó 3000 y omitió 690 ms. La etapa 07 corrige esa omisión con finales disjuntos; la llamada de la etapa 10 confirmó cobertura completa de 5712 frames. Persisten sustituciones y latencia: la primera revisión apareció unos 15,94 s después del primer MEL en aquella prueba de referencia. **Transporte completo no significa transcripción correcta.**
 
-La primera llamada contextual confirmó cobertura de 5712 frames y un resultado final sin indicios, pero la final tardó 16,915 s después del EOS y el VAD auxiliar tuvo 24,193 % desconocido. Se retiraron inferencias provisionales redundantes; aún falta medir la repetición. Último gate: **87 pruebas JVM sin fallos**, APK actualizado conservando el modelo local. Las reglas sintéticas midieron 6,03 ms de mediana y 6,90 ms p95 en el móvil sin llamada; no es latencia total ni precisión de fraude.
+La primera llamada contextual confirmó cobertura de 5712 frames y un resultado final sin indicios, pero la final tardó 16,915 s después del EOS y el VAD auxiliar tuvo 24,193 % desconocido. Se retiraron inferencias provisionales redundantes; aún falta medir la repetición. Último gate: **90 pruebas JVM sin fallos**, APK actualizado conservando el modelo local. Las reglas sintéticas midieron 6,03 ms de mediana y 6,90 ms p95 en el móvil sin llamada; no es latencia total ni precisión de fraude.
+
+La etapa 11 corrigió negaciones y atribución de demandas: 40/40 contratos de desarrollo. La etapa 12 midió 23 configuraciones ASR en el Samsung: Base todavía superó 5 s y Tiny perdió precisión. No se activaron perfiles rápidos sin pasar la puerta de calidad; los avisos en vivo dentro de cinco segundos siguen pendientes.
 
 Prioridades: validar cobertura, negaciones y cifras en llamadas controladas; medir falsos avisos, demora y coste concurrente. No bloquear llamadas ni mostrar probabilidades de fraude sin calibración.
 
