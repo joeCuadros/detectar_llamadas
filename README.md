@@ -2,7 +2,7 @@
 
 Proyecto de tesis: captura de audio telefónico en ESP32, extracción de características acústicas y reconocimiento local en Android, con interpretación contextual progresiva como siguiente etapa.
 
-**Estado documentado: 2026-10-04.** Existe un pipeline funcional de transporte y transcripción; **no existe todavía un detector de fraude validado ni un clasificador instalado**. Las pruebas de integridad y compilación no certifican precisión lingüística.
+**Estado documentado: 2026-10-04.** Existe un pipeline funcional de transporte y transcripción y un prototipo contextual instalado en modo **SHADOW**; **no existe todavía un detector de fraude validado**. Las pruebas de integridad y compilación no certifican precisión lingüística.
 
 **Alcance de esta publicación:** documentación curada del workspace de desarrollo. Estos commits no aseguran que toda la implementación descrita, toolchains o fixtures estén publicados; no se verificó un clon limpio. Los comandos siguientes requieren el código correspondiente y su entorno local.
 
@@ -13,7 +13,7 @@ Interlocutor remoto → HFP/SCO → ESP32 clásico
   ├─ PCM fuente → frontend Whisper → MEL1/RFCOMM → Android → Whisper → texto
   └─ PCM fuente → IMA ADPCM → VAD1/RFCOMM → Android → Silero SHADOW
 
-Próximo: revisiones de texto → evidencias/contexto → clasificación progresiva
+Android: revisiones de texto → contexto revisable → reglas experimentales SHADOW
 ```
 
 Whisper consume las características originales calculadas en ESP32; Silero consume una copia de waveform decodificada del flujo auxiliar. Silero **no filtra ni recorta** la entrada ASR. La ruta validada captura el audio remoto: no afirmar grabación completa de ambos participantes ni funcionamiento de un micrófono físico conectado al ESP32.
@@ -28,6 +28,9 @@ La publicación se organiza en hitos lógicos, sin reconstruir fechas de commits
 4. [Investigación y evaluación de precisión](docs/progreso/04_calidad_asr_investigacion.md)
 5. [Compatibilidad VAD, ADPCM y cierre de sesión](docs/progreso/05_vad_compatibilidad.md)
 6. [Contexto y clasificación de bajo coste](docs/progreso/06_contexto_clasificacion.md)
+7. [Corrección de cobertura de la cola ASR](docs/progreso/07_cobertura_tail_asr.md)
+8. [Eventos aceptados y contexto revisable](docs/progreso/08_contexto_revisable.md)
+9. [Reglas contextuales experimentales](docs/progreso/09_reglas_contextuales_shadow.md)
 
 [Índice, criterios de evidencia y pendientes](docs/progreso/README.md).
 
@@ -53,9 +56,11 @@ Los modelos, toolchains y datasets se obtienen aparte; compilar no reproduce aut
 
 ## Límites y siguiente trabajo
 
-La repetición más reciente entregó 3069 frames MEL con EOS y sin huecos observados. El ASR procesó 3000: su regla de cola corta omitió 690 ms. Persisten sustituciones de palabras y latencia; la primera revisión apareció unos 15,94 s después del primer MEL en esa prueba. **Transporte completo no significa transcripción completa ni correcta.**
+La repetición telefónica de referencia entregó 3069 frames MEL con EOS y sin huecos observados. El ASR entonces procesó 3000 y omitió 690 ms. La etapa 07 corrige esa omisión con finales disjuntos de 2000 + 1069 frames; falta repetir la validación telefónica. Persisten sustituciones y latencia: la primera revisión apareció unos 15,94 s después del primer MEL en aquella prueba. **Transporte completo no significa transcripción correcta.**
 
-Prioridades: resolver cola corta con contexto/revisiones, medir precisión de negaciones y cifras, implementar ledger contextual en modo de evaluación y medir coste concurrente en el móvil. No bloquear llamadas ni mostrar probabilidades de fraude sin calibración.
+Último gate: **86 pruebas JVM sin fallos**, APK e instrumentación compilados e instalados conservando el modelo local. Las reglas sintéticas midieron 6,03 ms de mediana y 6,90 ms p95 en el móvil sin llamada; no es latencia total ni precisión de fraude.
+
+Prioridades: validar cobertura, negaciones y cifras en llamadas controladas; medir falsos avisos, demora y coste concurrente. No bloquear llamadas ni mostrar probabilidades de fraude sin calibración.
 
 ## Privacidad y seguridad
 

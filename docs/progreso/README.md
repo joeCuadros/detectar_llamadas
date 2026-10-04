@@ -11,7 +11,10 @@ El alcance es documentación curada, no una publicación automática de todo el 
 | [03 Android](03_whisper_android.md) | ASR local, revisiones y navegación de texto | Implementado; precisión/cola pendientes |
 | [04 Evaluación](04_calidad_asr_investigacion.md) | Comparaciones, controles y auditoría de scores | Investigación realizada; sin ganador universal |
 | [05 VAD](05_vad_compatibilidad.md) | ADPCM lateral, Silero SHADOW y EOS | Implementado; cobertura desconocida residual |
-| [06 Contexto](06_contexto_clasificacion.md) | Diseño incremental y evaluación de baseline NLI | Investigado; clasificador no instalado |
+| [06 Contexto](06_contexto_clasificacion.md) | Diseño incremental y evaluación de baseline NLI | Investigación previa; seguida por etapas 08/09 |
+| [07 Cola ASR](07_cobertura_tail_asr.md) | Cobertura sin omitir cola corta; finales disjuntos | Implementado; llamada de repetición pendiente |
+| [08 Ledger](08_contexto_revisable.md) | Eventos aceptados, revisiones y cobertura desconocida | Implementado; gate JVM y APK correctos |
+| [09 Reglas](09_reglas_contextuales_shadow.md) | Prototipo local SHADOW con evidencias y retractación | Instalado; evaluación sintética, no validado para fraude |
 
 ## Cómo leer la evidencia
 
@@ -25,9 +28,9 @@ Los recibos detallados, audios y salidas reales permanecen en el entorno privado
 
 ## Pendientes comunes
 
-1. Cobertura ASR del tail menor de un segundo sin duplicar palabras de ventanas solapadas.
+1. Repetición telefónica de la corrección ASR del tail, sin asumir precisión por superar tests.
 2. Precisión de negaciones, acciones y dígitos en llamadas variadas con referencias alineadas.
-3. Contexto revisable, retractaciones y cobertura explícita antes de alertas reales.
+3. Validar el contexto revisable y las reglas SHADOW antes de alertas reales.
 4. Latencia p50/p95, consumo y estabilidad prolongada durante HFP + ASR + VAD + contexto.
 5. Comparación posterior con Vosk usando su frontend/contrato propio; no reusar MEL Whisper como si fuera universal.
 
