@@ -165,7 +165,7 @@ Prueba final AFTER observada: **40/40 contratos coincidentes**, con corpus
 congelado intacto. La puerta JVM completa pasó **90 pruebas, cero fallos y cero
 errores**. Estos resultados cubren comportamiento de desarrollo y regresiones;
 no validan precisión de fraude real, tiempo de inferencia ASR ni demora de alerta.
-La prueba de teléfono de esta corrección contextual sigue **pendiente**.
+La prueba sintética móvil de aviso provisional, retractación y estado final pasó en el Samsung actualizado. La validación de esta corrección en llamadas nuevas sigue **pendiente**.
 
 Runner:
 `com.app.dectectarllamadas.ContextPrecisionChallengeTest.frozenDevelopmentChallengeReportsWithoutRetuningExpectations`.
