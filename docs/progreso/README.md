@@ -24,6 +24,8 @@ El alcance es documentación curada, no una publicación automática de todo el 
 
 | [15 Continuidad y cancelación](15_continuidad_cancelacion_asr.md) | Pausa/reanudación MEL y aborto cooperativo de provisionales | Instalado; 114 JVM y pruebas JNI correctas, llamada pendiente |
 
+| [16 Reanudación en llamada](16_validacion_reanudacion_llamada.md) | Se conservan 5975 frames únicos; cancelación observada y freeze de transporte identificado | Captura incompleta y cinco segundos incumplidos; firmware por investigar |
+
 ## Cómo leer la evidencia
 
 - **Implementado**: existe cambio funcional; no significa validado para fraude.

@@ -65,7 +65,9 @@ La etapa 11 corrigió negaciones y atribución de demandas: 40/40 contratos de d
 
 La [etapa 15](docs/progreso/15_continuidad_cancelacion_asr.md) instala pausa/reanudación sin EOS ficticio, identidad de sesión conservada entre sockets, diario privado de ciclo de vida y cancelación cooperativa de provisionales obsoletos. Puerta actual: **114 pruebas JVM sin fallos**, tres pruebas JNI de cancelación/recuperación y nueve textos de replay por la nueva ruta iguales a sus controles emparejados. No demuestra aún continuidad en llamada ni máximo de cinco segundos.
 
-Prioridades: medir una nueva llamada con telemetría persistente y confirmar la continuidad; después validar ventanas tempranas, negaciones y cifras en llamadas controladas; medir falsos avisos, demora y coste concurrente. No bloquear llamadas ni mostrar probabilidades de fraude sin calibración.
+La [etapa 16](docs/progreso/16_validacion_reanudacion_llamada.md) confirma en llamada la identidad ASR conservada entre sockets y cobertura de los 5975 frames únicos recibidos, además de una cancelación provisional. Persisten 13,6175 s de huecos fuente: Android cerró por watchdog tras dejar de recibir bytes, pero el origen de ese stall no está probado. El último resultado tardó 7,214 s desde EOS; todavía no se cumple el objetivo de cinco segundos.
+
+Prioridades: instrumentar y correlacionar fallos/congestión del transporte SPP antes de otra prueba, sin liberar escrituras pendientes ante callbacks ambiguos ni aumentar el watchdog a ciegas; después validar ventanas tempranas, negaciones y cifras en llamadas controladas; medir falsos avisos, demora y coste concurrente. No bloquear llamadas ni mostrar probabilidades de fraude sin calibración.
 
 ## Privacidad y seguridad
 
