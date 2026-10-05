@@ -52,3 +52,8 @@ Los recibos detallados, audios y salidas reales permanecen en el entorno privado
 5. Comparación posterior con Vosk usando su frontend/contrato propio; no reusar MEL Whisper como si fuera universal.
 
 Los cambios se desarrollaron mediante implementación directa; no se generaron artefactos SDD ni aprobaciones de revisión artificiales. El modo de revisión receipt-driven está `disabled/unmanaged`.
+
+## Investigación posterior a la repetición
+
+- [Literatura contextual y reproducibilidad](../research-context-purpose-20261004.md): cuatro papers, límites de idioma/datos/hardware y separación robocall/spoof/fraude.
+- [Primer experimento semántico](../research-semantic-engine-choice-20261004.md): MiniLM/SetFit multietiqueta como candidato, sin entrenamiento ni instalación; no equivale a modelo ganador.
