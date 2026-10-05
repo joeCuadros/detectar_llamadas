@@ -149,6 +149,12 @@ Persistieron fallos con acción propia que beneficia al solicitante, presión in
 
 Los tres replays optativos del runtime se ejecutaron posteriormente con salidas nuevas exclusivas: 277 pruebas ejecutadas, sin fallos, errores ni omisiones. Esto resuelve la falta de ejecución de esos replays, no borra la desviación del envoltorio de instalación ni acredita calidad semántica o inferencia móvil concurrente.
 
+### Reparación del descarte durante habla continua
+
+La reproducción determinista completó tres inferencias válidas mientras llegaban nuevos fragmentos, pero ninguna alcanzó el estado actual: hubo seis estados pendientes. Se implementó un canal histórico separado, acotado a ocho ventanas. La misma reproducción ahora conserva las tres hipótesis históricas, sin publicar ninguna como evaluación actual. Las correcciones, cambios de cobertura, huecos, pérdida de originales, cambios de llamada y cierre invalidan la procedencia; la evaluación actual sigue exigiendo la ventana vigente exacta. La autoridad del backend distingue vigencia antes del envío y compatibilidad de fuente después.
+
+La suite final ejecutó 288 pruebas sin fallos, errores ni omisiones, incluyendo los tres replays. Se construyeron APK y pruebas Android con Whisper, ONNX Runtime y LiteRT-LM sin bibliotecas nativas duplicadas. **Esta reparación todavía no está instalada**; la reproducción usa transporte controlado, no inferencia semántica simultánea con ASR. Recuperar observaciones útiles no demuestra precisión ni activa advertencias por sí solo.
+
 ## Evidencia y criterio de entrega
 
 La selección debe considerar detecciones omitidas, avisos indebidos, confusión de modalidad, atribución incorrecta, sensibilidad a transcripción imperfecta y latencia. Los tiempos de PC no prueban rendimiento en Android ni ejecución simultánea con Whisper. El teléfono tiene la integración de observación descrita arriba, sin modelo semántico ni nuevas alertas; las mediciones aisladas anteriores no equivalen a un detector desplegado.
