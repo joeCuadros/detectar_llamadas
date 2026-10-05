@@ -26,6 +26,9 @@ El alcance es documentación curada, no una publicación automática de todo el 
 
 | [16 Reanudación en llamada](16_validacion_reanudacion_llamada.md) | Se conservan 5975 frames únicos; cancelación observada y freeze de transporte identificado | Captura incompleta y cinco segundos incumplidos; firmware por investigar |
 
+| [17 Telemetría SPP](17_telemetria_bloqueos_spp.md) | UART asíncrona acotada para localizar bloqueos, sin cambiar transporte | Firmware instalado; host/build y reposo correctos; llamada pendiente |
+| [18 Hechos incrementales](18_hechos_fraude_incremental.md) | Evidencias y candidatos separados; convergencia conectada y retractación | APK instalado; 121 JVM y seis smokes Android; fraude real no validado |
+
 ## Cómo leer la evidencia
 
 - **Implementado**: existe cambio funcional; no significa validado para fraude.
