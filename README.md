@@ -76,3 +76,5 @@ Prioridades: observar una llamada con el diario Android y UART simultáneos, cor
 ## Privacidad y seguridad
 
 Las grabaciones, transcripciones reales, matrices, logs de dispositivos, credenciales y pesos descargados quedan fuera de la publicación pública. Los experimentos con llamadas se ejecutaron localmente, sin enviar conversaciones a APIs. Antes de instalar/flashear: confirmar llamada inactiva, ausencia de archivos parciales y preservar datos/modelos/NVS; no desinstalar para actualizar.
+
+La [etapa 19](docs/progreso/19_llamada_telemetria_fraude.md) observa una llamada completa sin huecos MEL ni reconexión, pero registra un final ASR de 16,160 s y una omisión contextual ante un verbo deformado. Se instaló un fallback de indicios inciertos sin reconstruir palabras ni elevar candidatos a peticiones confirmadas: 126 JVM y siete comprobaciones Android correctas; nueva validación telefónica pendiente.

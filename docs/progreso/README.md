@@ -29,6 +29,8 @@ El alcance es documentación curada, no una publicación automática de todo el 
 | [17 Telemetría SPP](17_telemetria_bloqueos_spp.md) | UART asíncrona acotada para localizar bloqueos, sin cambiar transporte | Firmware instalado; host/build y reposo correctos; llamada pendiente |
 | [18 Hechos incrementales](18_hechos_fraude_incremental.md) | Evidencias y candidatos separados; convergencia conectada y retractación | APK instalado; 121 JVM y seis smokes Android; fraude real no validado |
 
+| [19 Llamada instrumentada](19_llamada_telemetria_fraude.md) | Cobertura completa; omisión contextual y variación ASR observadas | Fallback incierto instalado, 126 JVM y siete smokes; repetición pendiente |
+
 ## Cómo leer la evidencia
 
 - **Implementado**: existe cambio funcional; no significa validado para fraude.
