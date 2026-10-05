@@ -329,3 +329,32 @@ Resultados:
 Las huellas de la app principal, modelo ASR y metadatos protegidos de grabaciones coincidieron antes y después; también se conservaron los archivos anteriores del benchmark. El modelo móvil coincide con el archivo de PC y no se activaron nuevas alertas.
 
 El resultado valida la conservación numérica y el coste del encoder con entradas previamente tokenizadas y el teléfono en reposo. Todavía no valida tokenización móvil, procesamiento simultáneo con Whisper, temperatura sostenida, retención de todo el contexto ni clasificación de fraude. El siguiente paso es verificar tokenización y entrada contextual en el celular, seguido del extractor de actos y roles con referencias adecuadas; las métricas de este benchmark no sustituyen esa evaluación.
+
+### 2026-10-05 — Tokenización exacta antes de la integración contextual
+
+Se añadió una batería congelada de 32 casos neutrales que cubre Unicode, espacios, caracteres combinados, palabras dañadas, tokens especiales, fragmentos múltiples y entradas mayores de 512 tokens. El objetivo es conservar la entrada que espera el encoder, no medir detección de fraude.
+
+La primera adaptación con SentencePiece coincidió en 31 de 32 casos y fue rechazada. Una comprobación de normalización localizó una diferencia con caracteres combinados antes de la separación en palabras. Compartir vocabulario y tabla de normalización no garantizaba ejecutar exactamente el mismo algoritmo. No se corrigió eliminando caracteres ni reduciendo la batería.
+
+Se implementó el tokenizador oficial completo de Hugging Face, fijado a la versión 0.22.2 y al archivo efectivo de configuración usado por la referencia. Una única comparación en PC aprobó los 32 casos con igualdad de identificadores, máscaras y encuadre de fragmentos. La entrada de 602 tokens se conserva completa y se señala como fuera de capacidad; no se recorta silenciosamente. Las posiciones en el texto original permanecen explícitamente sin exportar, en lugar de inventar alineaciones.
+
+La compilación Android utiliza un puente nativo con validación estricta de UTF-8, rechazo de caracteres UTF-16 incompletos, límites de recursos, propiedad explícita de instancias y protección contra excepciones que atraviesen la frontera nativa. Nueve controles de Rust y ocho de Java aprobaron antes de la prueba real. El entorno de compilación se preparó en carpetas privadas del proyecto, sin sustituir herramientas globales. Se auditó el APK secundario para excluir recursos históricos y datos de llamadas.
+
+Esta fase no instala todavía un nuevo clasificador en la aplicación principal. La coincidencia del tokenizador y las mediciones anteriores del encoder son requisitos de compatibilidad, no resultados de precisión de fraude ni de latencia conjunta con Whisper.
+
+#### Validación real del tokenizador en Samsung
+
+La primera ejecución móvil terminó antes de inicializar el tokenizador: el comprobador intentaba guardar el informe usando el contexto del paquete de pruebas. Ese intento queda rechazado y conservado; procesó cero casos. Se corrigió únicamente el destino del informe al paquete secundario, con verificación de identidad del proceso y creación exclusiva que impide sobrescribir un informe desconocido. Los recursos de entrada siguen procediendo del paquete de pruebas. Se añadieron seis controles de esta protección y se congeló una nueva compilación, sin modificar tokenizador, referencias ni criterios.
+
+Una segunda ejecución, autorizada por separado, completó la batería:
+- **32 de 32 casos con coincidencia exacta** de tokens, máscaras, estructura de fragmentos e identidad del texto original frente a la referencia de PC.
+- El caso de 602 tokens mantuvo todos los identificadores y el estado fuera de capacidad; no hubo recorte oculto.
+- Inicialización: **1,090 segundos**.
+- Primera ejecución por caso: mediana **0,315 ms**, máximo **10,135 ms**.
+- Las 96 repeticiones calientes: mediana **0,204 ms**, máximo **10,433 ms**. Son observaciones de esta batería, no percentiles de llamadas reales.
+- Prueba completa, con comparaciones y guardado de informes: **2,779 segundos**.
+- Muestras instantáneas de PSS: **319.951–363.479 KiB**; memoria nativa asignada: **287.377.120–287.786.328 bytes**. Incluyen el proceso de pruebas y no miden el pico real ni memoria simultánea con el encoder o Whisper.
+
+Se observaron y verificaron las identidades distintas del proceso objetivo y del paquete de recursos. Las huellas protegidas de la app principal, ASR, grabaciones y archivos anteriores de los paquetes secundarios permanecieron iguales. El teléfono terminó sin llamada, servicio de captura ni archivos parciales. No se instaló un nuevo APK de producción.
+
+La operación de instalación y verificaciones duró aproximadamente 62 segundos: no es latencia de tokenización. El siguiente paso es integrar tokenización y encoder en el comprobador secundario, y después medir concurrencia con Whisper, memoria y temperatura. La precisión de actos, destinatarios y finalidad requiere una evaluación aparte; no se considera resuelta por esta compatibilidad.
