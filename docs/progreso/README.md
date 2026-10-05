@@ -53,6 +53,8 @@ Los recibos detallados, audios y salidas reales permanecen en el entorno privado
 
 ## Pendientes comunes
 
+Continuación más reciente: [28 Referencias y candidato aprendido](28_referencias_extractor_modelo.md), con revisión humana pendiente, y [29 Extractor SHADOW en Samsung](29_extractor_shadow_samsung.md), con instalación y contratos móviles correctos pero sin nueva validación telefónica.
+
 1. Repetición telefónica de la corrección ASR del tail, sin asumir precisión por superar tests.
 2. Precisión de negaciones, acciones y dígitos en llamadas variadas con referencias alineadas.
 3. Validar el contexto revisable y las reglas SHADOW antes de alertas reales.
