@@ -57,6 +57,8 @@ Continuación más reciente: [28 Referencias y candidato aprendido](28_referenci
 
 Actualización: [30 Revisión de significados y sonda aprendida](30_revision_humana_sonda_aprendida.md) completa la revisión de los doce significados, no de spans ni verdad de fraude. [31 Correcciones y coste móvil](31_correccion_gramatica_portabilidad_coste.md) instala gramática corregida y cache de regex: 200 JVM y cinco Android correctos, sin nueva prueba telefónica ni alertas automáticas.
 
+[32 Llamada y replay productivo](32_llamada_contextual_replay_asr.md) ejecuta esa validación pendiente: cobertura completa, pero ASR y alcance contextual aún insuficientes. La repetición offline reproduce la degradación; no se declara validado el detector.
+
 1. Repetición telefónica de la corrección ASR del tail, sin asumir precisión por superar tests.
 2. Precisión de negaciones, acciones y dígitos en llamadas variadas con referencias alineadas.
 3. Validar el contexto revisable y las reglas SHADOW antes de alertas reales.
