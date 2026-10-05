@@ -38,6 +38,8 @@ El alcance es documentación curada, no una publicación automática de todo el 
 | [23 Contraste de modalidad](23_contraste_modalidad_setfit.md) | Objetivo contrastivo separa petición/consejo/negación/relato | Implementado; no supera al control congelado |
 | [24 Expansión española](24_expansion_semantica_desarrollo.md) | 512 variantes nuevas, train/dev explícitos y entrenamiento con controles | 51 pruebas Python; transferencia limitada, sin modelo nuevo móvil |
 | [25 Ventanas revisables](25_ventanas_revisiones_semanticas.md) | Doce secuencias con corrección/retractación y contraste ventana/contexto | Reproducido offline; ventanas pierden alcance, no alertas aprobadas |
+| [26 Contrato amplio](26_contrato_contextual_amplio.md) | Participantes, finalidad, modalidad, episodio y frontera del modelo | 37 secuencias anotadas; extractor automático pendiente |
+| [27 Trayectoria acotada](27_trayectoria_contextual_acotada.md) | Evidencia relacionada, progresión posterior y retractación | 117 pruebas Python; referencia offline, no detector móvil desplegado |
 
 ## Cómo leer la evidencia
 
