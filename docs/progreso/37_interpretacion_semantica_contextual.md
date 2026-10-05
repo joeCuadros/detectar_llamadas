@@ -57,14 +57,15 @@ Las unidades de tiempo anteriores no incluyen ASR ni prueban latencia móvil. Lo
 
 El prompt compacto v4 devuelve una categoría semántica y una cita breve del texto original, sin necesitar que el baseline reconozca palabras concretas. Se añadió un lote congelado de 16 contrastes de alcance: relatos o consejos seguidos de una solicitud actual, citas educativas, negación selectiva y solicitudes indirectas. Sus expectativas siguen siendo de desarrollo, no etiquetas humanas de fraude. SHA256: `063451d893d19d2dc58a657f62d66585b455bb3e2e8c6cbdd96833022c9a8df0`.
 
-Resultados validados, con el mismo prompt v4; orden: aciertos positivos / positivos omitidos / avisos indebidos / negativos sin aviso:
+Resultados validados de Gemma4 con el prompt v4; orden: aciertos positivos / positivos omitidos / avisos indebidos / negativos sin aviso:
 
 | Modelo local en PC | Lote de 80 | Contextual de 24 | Alcance mixto de 16 |
 |---|---|---|---|
 | Gemma4 E2B | 39 / 1 / 9 / 31 | 12 / 0 / 1 / 11 | 8 / 0 / 0 / 8 |
-| Qwen3 4B, alias thinking-2507 | 39 / 1 / 5 / 35 | 11 / 1 / 3 / 9 | 7 / 1 / 1 / 7 |
 
-Ambos interpretaron conforme a lo esperado las cuatro transcripciones originales recientes. Eso no compensa los avisos indebidos en los contrastes ni prueba generalización. En Qwen, una respuesta positiva del lote de 80 modificó su cita y fue rechazada: se conserva como omisión validada, no se cuenta como acierto por su categoría sin evidencia. La etiqueta Ollama `qwen3:4b` corresponde en esta ejecución al modelo thinking-2507; la variante instruct-2507 se compara por separado, sin intercambiar identidades.
+Gemma4 interpretó conforme a lo esperado las cuatro transcripciones originales recientes. Eso no compensa los avisos indebidos en los contrastes ni prueba generalización.
+
+**Corrección de comparabilidad:** una auditoría posterior de bytes encontró que los ensayos Qwen3 4B y su variante instruct no recibieron exactamente el prompt v4 de Gemma4. Una lectura de texto con codificación incorrecta en Windows deformó el prompt humano antes de otra escritura UTF8. Las huellas registradas son distintas; por tanto, se retiran de esta tabla comparativa. Los resultados se conservan privadamente como experimento defectuoso, no como evidencia de superioridad o inferioridad del modelo. El prompt de Gemma4 mantiene su huella original `1acb759a46b9002c607f0fc961f7c66c92f4b5d60b95e2e5cf4841af0c558c32`. Se corrige exclusivamente el prompt humano y se añaden comprobaciones Unicode y de huella antes de repetir; no se reparan transcripciones ni se cambian etiquetas. La etiqueta Ollama `qwen3:4b` corresponde al alias thinking-2507; la variante instruct-2507 tiene identidad separada.
 
 ### No borrar una solicitud actual porque antes hubo un consejo
 
