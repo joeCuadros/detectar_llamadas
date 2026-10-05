@@ -292,3 +292,21 @@ Se investigó la implementación instalada antes de aprobar un segundo experimen
 La conversión por canal produjo un archivo de 118.287.276 bytes. Pasaron las seis variantes neutrales de longitud y padding, con similitud mínima por token aproximadamente 0,99215. Sin embargo, la primera entrada Unicode falló: mínimo por token 0,983270 frente al mismo umbral 0,99, aunque el vector conjunto alcanzó 0,998131. Se rechazó también esta variante, sin reducir el criterio ni ocultar el fallo; las entradas posteriores y las invariancias quedaron sin ejecutar.
 
 Esta segunda ejecución terminó en 21,108 segundos; la conversión tardó 12,941 segundos, y el pico de memoria del proceso de PC fue aproximadamente 2,57 GB. Se verificó el uso efectivo de escalas vectoriales en 72 matrices y escala escalar en el embedding. Estos resultados no aíslan por sí solos cuál operación origina la diferencia: atribuirla exclusivamente al embedding requeriría otra prueba controlada. No hubo instalación en Android ni cambio de alertas. El siguiente trabajo es preservar mejor las representaciones antes de aprobar la medición móvil, y después evaluar el extractor contextual, no presentar esta compactación como mejora de detección.
+
+### Corrección de la pérdida observada: almacenamiento mixto, cálculo original
+
+Se aisló primero la cuantización por fila de la tabla de palabras, manteniendo idénticos los pesos y nodos restantes de la variante INT8 por canal. No resolvió el fallo Unicode: la similitud mínima por token fue 0,980507, inferior al criterio 0,99 y peor que la variante anterior. Se conservó este intento rechazado; no permite atribuir la pérdida exclusivamente al embedding.
+
+La corrección validada parte nuevamente del grafo FP32 original. Guarda únicamente la tabla de palabras en FLOAT16, selecciona los tokens con Gather y los convierte a FP32 antes del resto del modelo. Las matrices, activaciones y embeddings de posición/tipo conservan el cálculo original, sin operaciones INT8. Es una elección explícita de fidelidad sobre máxima compactación, coherente con distinguir almacenamiento de cálculo mediante operadores estándar de [ONNX Gather](https://onnx.ai/onnx/operators/onnx__Gather.html) y con las advertencias de precisión de [ONNX Runtime](https://onnxruntime.ai/docs/performance/model-optimizations/float16.html).
+
+Resultados de la ejecución aislada:
+- 29 pruebas técnicas aprobadas antes de ejecutarla.
+- Nueve de nueve comparaciones con FP32 aprobadas, tanto por token válido como en la representación conjunta.
+- Doce de doce invariancias aprobadas: cambio de padding y comparación de longitudes 32/128/512 en ambas variantes.
+- Similitud mínima por token 0,999999987; conjunta 0,999999991. Son medidas numéricas, no porcentajes de detección.
+- Archivo de 278.207.682 bytes, frente a 470.235.862 del original: ahorro de 192.028.180 bytes, aproximadamente 41%.
+- 196 inicializadores ajenos a la tabla y todos sus nodos conservaron sus huellas originales; 96 MatMul permanecen FP32.
+- Se registraron, sin ocultarlos, 128 coeficientes no nulos redondeados a cero y 227.331 valores subnormales de FLOAT16.
+- Ejecución total de preparación y pruebas: 14,579 segundos en PC. El pico del proceso fue aproximadamente 2,30 GB; no es memoria de inferencia del celular.
+
+Se corrigió la pérdida que disparaba los controles en estas entradas sintéticas, manteniendo el criterio predefinido. No se afirma equivalencia bit a bit, ausencia de error para cualquier texto ni mejora de clasificación. Las evidencias originales y los intentos rechazados se preservaron; no se instaló ni modificó la app. El siguiente paso es medir esta variante en el Samsung, incluyendo después tokenización y convivencia con ASR, antes de evaluar el extractor contextual y sus alertas.
