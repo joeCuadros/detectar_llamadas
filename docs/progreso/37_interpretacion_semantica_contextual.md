@@ -410,3 +410,24 @@ La ejecución real, única y con criterios congelados, terminó **RECHAZADA**:
 Los modelos cargaron, no se observaron bloqueos durante las operaciones completadas y el trabajador, propietario nativo y muestreador cerraron correctamente. Las huellas de la app principal, modelo/configuración ASR, grabaciones y archivos secundarios anteriores permanecieron iguales; el teléfono terminó sin llamada ni captura activa. El experimento duró 19,692 s; los aproximadamente 96 s de la operación completa incluyen instalación, transferencia y protección de archivos, no latencia de una llamada.
 
 **Interpretación limitada:** una ejecución en orden fijo no permite atribuir causalmente la variación de texto a la concurrencia, cuantificar su frecuencia ni demostrar precisión de reconocimiento o fraude. Sí muestra que cargar ambos componentes es posible, y que este primer escenario no cumplió la estabilidad exacta exigida. Antes de llevarlo a producción hay que investigar la variación y comparar una planificación que priorice ASR o evite inferencias simultáneas; no se modificó todavía la app principal ni se considera validado el escenario de 512 tokens.
+
+### 2026-10-05 — Comparación secuencial: variación antes del encoder
+
+Se preparó una prueba independiente con los mismos modelos, bibliotecas, mel sintético, ocho hilos de Whisper, beam de cinco y dos hilos del encoder. La única modificación planificada era el orden: terminar ASR antes de iniciar tokenización e inferencia contextual. No se cambió la prioridad del sistema operativo. Se congelaron los criterios, añadieron seis controles del orden y verificaron los recursos del paquete secundario antes de la ejecución.
+
+El experimento terminó **RECHAZADO**, con un hallazgo que cambia la hipótesis anterior:
+- Primera decodificación de Whisper: **6,704 s**.
+- Segunda decodificación: **5,266 s**, texto exactamente igual al primero.
+- Tercera decodificación, destinada al primer escenario secuencial: **4,880 s**, con el mismo cambio de un carácter observado en la prueba concurrente.
+- Esa diferencia apareció **antes de la primera ejecución del encoder**. Hubo **cero llamadas al encoder**.
+- Se detuvo la prueba: no se ejecutaron las dieciséis llamadas al encoder, el escenario de 512 tokens ni los 64 pares de intervalos previstos. Tener cero intervalos observados no se cuenta como aprobación de ausencia de solapamiento de una ruta completa.
+- Máximo PSS muestreado: **1.010.951 KiB, aproximadamente 987 MiB**; máximo de memoria nativa asignada: **1.350.404.544 bytes**. Ambos incluyen los componentes cargados y el comprobador; no son el pico físico real garantizado.
+- El estado térmico del sistema observado permaneció en 0. Trabajador, propietario nativo y muestreador cerraron correctamente.
+
+Las huellas protegidas de producción, modelos, configuración, grabaciones y archivos secundarios anteriores permanecieron iguales; el teléfono terminó sin llamada ni captura activa. No hubo reintentos ni ajustes para obtener un aprobado. Los 21,338 s del experimento y 85,213 s de instalación/verificación completa no representan primera respuesta contextual.
+
+**Conclusión respaldada:** ejecutar ORT simultáneamente no es una condición necesaria para la variación observada de texto. La ejecución secuencial no completó la comparación de demora ASR → contexto y no demuestra una causa concreta de la variación.
+
+Una revisión posterior, de solo lectura, encontró una hipótesis específica en el runtime usado: el decoder inicial conserva su generador de muestreo entre transcripciones, mientras los restantes se reinicializan; el camino de beam search consume ese generador incluso con temperatura cero. El comportamiento también está presente en la [fuente oficial de whisper.cpp v1.7.6](https://github.com/ggml-org/whisper.cpp/blob/v1.7.6/src/whisper.cpp). Limpiar contexto textual no equivale a recrear todo el motor. Esta evidencia de código **no prueba todavía** que el generador sea la causa del carácter cambiado.
+
+La siguiente comprobación recomendada, aún no ejecutada, es comparar un motor nuevo y uno reutilizado, con uno y ocho hilos, manteniendo audio, modelo y beam. Debe recoger las repeticiones completas sin ocultar diferencias ni modificar criterios. No se ha aplicado un cambio de reconocimiento a producción.
