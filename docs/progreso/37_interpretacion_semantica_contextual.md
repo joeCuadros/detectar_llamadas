@@ -157,6 +157,14 @@ La reproducción determinista completó tres inferencias válidas mientras llega
 
 La suite final ejecutó 288 pruebas sin fallos, errores ni omisiones, incluyendo los tres replays. Se construyeron APK y pruebas Android con Whisper, ONNX Runtime y LiteRT-LM sin bibliotecas nativas duplicadas. **Esta reparación todavía no está instalada**; la reproducción usa transporte controlado, no inferencia semántica simultánea con ASR. Recuperar observaciones útiles no demuestra precisión ni activa advertencias por sí solo.
 
+### v12: mejora parcial y prueba de evolución del contexto
+
+Se conservó el núcleo v10 íntegro y se añadió una distinción general de alcance y acción propia, sin ejemplos copiados de los errores. Prompt SHA256 `6e6207ba82d1cdd3245c2ec628b54fd9fdce08c79b34177d76073f6aeb4d6ce2`. En los mismos 76 casos obtuvo 37 positivos detectados, siete avisos indebidos, una omisión y 31 negativos restantes. Frente a v10 corrigió dos avisos indebidos sin perder detecciones, pero persisten errores en consejos, relatos, autoservicio y beneficiario del control. No se declara ganador ni detector final.
+
+Diez conversaciones sintéticas nuevas se evaluaron por cuatro prefijos acumulativos cada una. Sus etiquetas se congelaron antes de inferir; seis prefijos neutrales admiten tanto incertidumbre como ausencia de preocupación sustentada, sin predecir el futuro de la llamada. De los 40 prefijos, 27 coincidieron con la etiqueta principal y 31 con el conjunto aceptable. Los 18 prefijos etiquetados con indicio se detectaron, pero persistieron alertas tras aclaraciones de cita educativa y retiradas explícitas, además de avisos ante menciones tempranas y autoservicio. La retirada de una petición y la seguridad de toda la llamada son preguntas distintas: las hipótesis previas no deben desaparecer de la auditoría ni convertirse automáticamente en una solicitud vigente.
+
+La mediana de las 116 ejecuciones en PC fue 0,878 s y p95 0,989 s; estas mediciones no demuestran una aceleración causada por el prompt ni rendimiento móvil concurrente con ASR. Se prepara una comparación aislada en teléfono con el mismo protocolo y casos de fallo, antes de habilitarlo en producción. Las etiquetas siguen siendo expectativas de desarrollo no revisadas por personas, no fraude confirmado ni calibración de confianza.
+
 ## Evidencia y criterio de entrega
 
 La selección debe considerar detecciones omitidas, avisos indebidos, confusión de modalidad, atribución incorrecta, sensibilidad a transcripción imperfecta y latencia. Los tiempos de PC no prueban rendimiento en Android ni ejecución simultánea con Whisper. El teléfono tiene la integración de observación descrita arriba, sin modelo semántico ni nuevas alertas; las mediciones aisladas anteriores no equivalen a un detector desplegado.
