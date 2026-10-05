@@ -274,3 +274,13 @@ No se presenta porcentaje de fraude: ni softmax NLI, similitud, salida de un LLM
 - [Qwen3 0.6B, ficha oficial](https://huggingface.co/Qwen/Qwen3-0.6B) y [Qwen3.5 0.8B, ficha oficial](https://huggingface.co/Qwen/Qwen3.5-0.8B). Tamaño pequeño o soporte multilingüe no equivalen a aptitud para detectar fraude.
 - [Ollama: salida estructurada](https://docs.ollama.com/capabilities/structured-outputs). Restringe formato, no corrección semántica.
 - [Google: Gemma4 en LiteRT-LM](https://developers.google.com/edge/litert-lm/models/gemma-4). Soporte y mediciones publicadas para otros dispositivos, no evidencia de rendimiento en el Samsung A71.
+
+### Ruta local confirmada y primera compactación del encoder
+
+El usuario confirmó que el procesamiento debe realizarse principalmente en el celular, sin servidor de llamadas en PC ni respaldo en nube. La PC se utiliza para desarrollo y preparación. Se ejecutó un experimento aislado sobre el encoder multilingüe original, sin reutilizar clasificadores rechazados, audios privados ni etiquetas de fraude. Nueve pruebas técnicas comprobaron el protocolo antes de la ejecución.
+
+La exportación FP32 a ONNX conservó las representaciones por token y la representación conjunta en las nueve entradas neutrales, incluyendo Unicode y una entrada completa de 512 tokens. La cuantización dinámica de matrices y embeddings redujo el archivo de 470.235.862 a 118.079.556 bytes, pero falló la comprobación predefinida de conservación por token en la primera entrada: similitud mínima 0,973248 frente al umbral numérico 0,99. La representación conjunta superó ese umbral (0,990681), lo que no compensa el fallo individual para una futura extracción de fragmentos y roles.
+
+Se rechazó esa versión compacta sin ajustar el umbral. Las demás entradas cuantizadas y las comprobaciones de invariancia de padding no se ejecutaron debido a la parada temprana. El proceso terminó en 70,356 segundos; su pico de memoria en PC fue aproximadamente 3,74 GB e incluye preparación y exportación, no consumo móvil. Los costes individuales de carga, exportación y conversión no quedaron registrados en el recibo de fallo y no se estiman retrospectivamente. No se instaló ningún modelo ni se modificó la app de llamadas.
+
+Estas mediciones son de fidelidad numérica y recursos, no de precisión de fraude ni de latencia en el Samsung. El encoder todavía necesita un extractor contextual entrenado y evaluado con referencias apropiadas; compactarlo no convierte por sí solo el sistema en un detector funcional. Se conserva el intento fallido para revisar una alternativa sin ocultar el resultado.
