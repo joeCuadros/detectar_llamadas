@@ -253,6 +253,14 @@ Antes de elegir ICFD para entrenamiento se auditó el [generador de prefijos en 
 
 La comprobación del release online fue limitada a diez filas públicas de una conversación, sin guardar sus textos ni descargar el corpus; no prueba integridad global ni reproducción exacta del generador. El recurso queda como candidato a material conversacional con reanotación humana por prefijo, no como supervisión semántica lista. Conversación, escenario y traducciones deben agruparse antes de separar entrenamiento y prueba, excluyendo racionales, veredictos y señales simuladas derivadas de la llamada completa de las entradas del modelo.
 
+### Preparación de spans y control de plantillas compartidas
+
+Se implementó una proyección experimental que conserva los 1.121 spans positivos de 602 registros, sus solapamientos, modalidades y límites originales, convirtiendo posiciones de caracteres a UTF16 sin reparar texto. Las etiquetas, identidades y procedencia no pasan a ser texto de entrada. Solicitante, destinatario, beneficiario, acción específica, finalidad, preocupación y robocall que no estén supervisados se mantienen sin objetivo; no se convierte una solicitud o modalidad directa en fraude.
+
+La auditoría fija fuentes y grupos de revisiones, prefijos, duplicados exactos y plantillas generadoras conocidas antes de cualquier ajuste. Bajo el protocolo conservador de separación de plantillas, los 512 registros V2 quedaron en cuarentena: variantes textuales compartidas conectan grupos de entrenamiento y desarrollo. No son 512 textos idénticos ni se afirma que el corpus sea inútil para cualquier otro experimento. Quedaron 54 registros de entrenamiento con 91 spans y 18 de desarrollo con 30 spans; los 18 de prueba, con 28 spans, siguen excluidos del ajuste. Las relaciones semánticas no exactas entre corpus permanecen desconocidas, no certificadas como independientes.
+
+El conjunto elegible contiene solo dos ejemplos con solicitud y otra modalidad relevante, ambos de entrenamiento, y ninguno con varias solicitudes. No se inició otro entrenamiento pequeño como supuesta solución de generalización. La suite conjunta pasó 174 pruebas técnicas sin fallos, errores ni omisiones; no demuestra precisión en llamadas. Sigue pendiente la elección humana del entorno admitido por la tesis y la revisión de referencias contextuales; el comportamiento móvil anterior no cambió.
+
 ## Evidencia y criterio de entrega
 
 La selección debe considerar detecciones omitidas, avisos indebidos, confusión de modalidad, atribución incorrecta, sensibilidad a transcripción imperfecta y latencia. Los tiempos de PC no prueban rendimiento en Android ni ejecución simultánea con Whisper. El teléfono tiene la integración de observación descrita arriba, sin modelo semántico ni nuevas alertas; las mediciones aisladas anteriores no equivalen a un detector desplegado.
