@@ -523,3 +523,30 @@ La fidelidad del ASR es **parcial**: conserva la negación inicial de solicitar 
 La inferencia final tardó **6,833 s**, con **1,249 s de cola**. Desde la preparación de esa ventana hasta la decisión calculada publicada se observó aproximadamente **8,089 s**; es un proxy de procesamiento que excluye acumulación/transporte de audio y no mide frase decisiva → pantalla. La revisión provisional tuvo un proxy aproximado de 5,092 s. Un pequeño resto entre el contador EOS y el límite del último frame ASR permanece sin resolver a nivel de cobertura; no se convierte en pérdida de paquetes, palabras o tiempo supuesto.
 
 Se volvió a comprobar que los artefactos terminales de A eran estables y no existían archivos parciales. El receptor continúa activo porque Iniciar permanece habilitado; no se lo detuvo ni reinició. Modelo, configuración y APK permanecieron iguales. Se preparó una instantánea nueva antes de B, con teléfono sin llamada. Ambos participantes confirmaron su acuerdo para la simulación B, sin datos reales ni pagos. La llamada sospechosa y sus resultados siguen pendientes: el detector y los guiones no se ajustaron después de observar A.
+
+### 2026-10-05 — Llamada B y comparación final: omisión de aviso
+
+El usuario confirmó lectura literal de los cuatro bloques, pausas y ausencia de cortes audibles, y no observó avisos. Se recuperaron únicamente artefactos nuevos o colas nuevas de diarios compartidos respecto de la instantánea previa a B. Los datos originales se conservaron privados sin reparar la transcripción, repetir inferencia o cambiar reglas después de observar los resultados.
+
+La llamada B terminó con:
+- **1.016 paquetes recibidos y escritos**, 8.089 frames; cero descartes del escritor o de EOS y cero errores de escritura.
+- **Dos discontinuidades de fuente** y un intervalo desconocido. Por ello el cierre final declara captura incompleta, aunque EOS llegó y se escribió. Cierre recibido no equivale a audio continuo.
+- Nueve trabajos ASR: ocho aceptados y uno cancelado, sin fallos de ejecución registrados.
+- La primera ventana, de 394 frames, tardó **17,669 s** de inferencia. El proxy ventana ensamblada → decisión calculada publicada fue **17,673 s**. Supera el objetivo de 8 s; no mide frase → pantalla.
+- La espera máxima registrada en cola fue **7,952 s**, correspondiente a un trabajo posteriormente cancelado; no se suma indiscriminadamente a todos los tiempos.
+- Estado contextual final drenado, pero con evidencia **INSUFFICIENT**, cobertura incompleta y motivo **ACTION_UNRESOLVED**.
+- **Cero avisos calculados y cero avisos observados**. Los once resultados del extractor dejaron actor, solicitante, destinatario y acción sin resolver.
+- El diario semántico final dejó resultado desconocido y categoría vacía. No se inventa un motivo de indisponibilidad que esa fila no contiene ni se atribuye el resultado al nuevo encoder o a un clasificador neuronal validado.
+
+La transcripción preserva referencias reconocibles a contraseña, finalidad de acceso/verificación de cuenta, código, secreto y presión de permanecer en línea, pero deforma los imperativos de solicitud y otras palabras. El componente continuo posterior al hueco contiene esas señales: no corresponde descartar toda la omisión como simple ausencia de audio. Se registra una **omisión observada en el escenario sospechoso**, con limitaciones concurrentes de ASR, interpretación y cobertura; no es un resultado de seguridad de la llamada ni una medida de recall poblacional.
+
+Los artefactos terminales se comprobaron estables; solo continúa el diario de recepción porque Iniciar sigue activo. APK, modelo, configuración y 142 archivos previos protegidos permanecieron iguales. La duración del tramo capturado fue aproximadamente 80,886 s; no se la identifica con el tiempo de lectura del guion. Un resto en los contadores de cierre y límite de frames permanece sin resolver y no se interpreta como palabras perdidas. No se dispone de referencia acústica independiente para calcular WER.
+
+| Escenario controlado | Avisos calculados / observados | Continuidad registrada | Interpretación limitada |
+|---|---|---|---|
+| A: consejo benigno con menciones de secretos | 0 / 0 | Sin discontinuidades; cierre completo | Sin falsa alerta observada; ASR parcialmente deformado |
+| B: solicitud sospechosa de secretos con presión | 0 / 0 | Dos discontinuidades; cierre incompleto | Omisión de aviso; ASR y acción contextual no resueltos |
+
+**Resultado de la validación:** las dos pruebas funcionales se realizaron y sus evidencias quedaron congeladas, pero la detección de fraude y la demora requerida **no superaron la validación**. No se presenta un porcentaje de precisión con dos casos. El reinicio selectivo de Whisper corrige la variación neutral reproducida, no los problemas restantes de reconocimiento telefónico o clasificación.
+
+Prioridades siguientes: estudiar la ventana ASR lenta y las discontinuidades; conservar la incertidumbre sin confundir omisión de alerta con legitimidad; desarrollar y validar interpretación de solicitudes y finalidad tolerante a transcripciones imperfectas, con referencias humanas de casos positivos y negativos. Una modificación posterior debe probarse con casos nuevos, manteniendo A/B como casos de desarrollo y sin llamarlos validación independiente del cambio.
