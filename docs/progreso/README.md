@@ -31,6 +31,8 @@ El alcance es documentación curada, no una publicación automática de todo el 
 
 | [19 Llamada instrumentada](19_llamada_telemetria_fraude.md) | Cobertura completa; omisión contextual y variación ASR observadas | Fallback incierto instalado, 126 JVM y siete smokes; repetición pendiente |
 
+| [20 Límites en repetición](20_repeticion_limites_detector.md) | Dos capturas completas; detector omite la petición y cancelación final tarda | Evaluación negativa; estado irresuelto y diario contextual pendientes |
+
 ## Cómo leer la evidencia
 
 - **Implementado**: existe cambio funcional; no significa validado para fraude.
