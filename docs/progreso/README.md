@@ -77,3 +77,7 @@ Los cambios se desarrollaron mediante implementación directa; no se generaron a
 
 - [Literatura contextual y reproducibilidad](../research-context-purpose-20261004.md): cuatro papers, límites de idioma/datos/hardware y separación robocall/spoof/fraude.
 - [Primer experimento semántico](../research-semantic-engine-choice-20261004.md): recomendación inicial, seguida por las etapas 22/23 con resultados negativos y límites; no equivale a modelo ganador.
+
+## Etapa 37: contexto semántico independiente
+
+[Interpretación contextual y comparación de modelos](37_interpretacion_semantica_contextual.md). Las cuatro llamadas posteriores revelaron dos detecciones omitidas. Se implementó infraestructura semántica independiente de la gramática, con revisión, evidencia y retirada inmediata de avisos obsoletos: 259 pruebas JVM correctas. Los modelos y su latencia se comparan localmente; todavía no hay un detector semántico móvil desplegado ni probabilidades calibradas de fraude.
