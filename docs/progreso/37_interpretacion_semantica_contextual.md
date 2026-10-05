@@ -505,3 +505,21 @@ La corrección ya está en el APK principal comprobado. Se preparó una instant�
 **Validación funcional real prevista:** llamada A de consejo/negación, seguida de llamada B con identidad bancaria simulada, urgencia y solicitud explícita de contraseña/código. Guiones, pausas y expectativas se congelaron antes de observar resultados. Ambos participantes deben consentir; no se usan secretos reales ni se realizan las acciones solicitadas. A y B permanecen pendientes hasta que el usuario haga las llamadas.
 
 Por llamada se recogerán continuidad del transporte, ASR y cobertura, decisiones y tarjetas experimentales, omisiones/falsas alertas del escenario y métricas de procesamiento disponibles. Los diarios registran decisiones calculadas, no necesariamente el instante en que se dibuja la tarjeta. La latencia exacta desde el final de una frase decisiva queda no disponible si no hay alineación temporal verificada; no se restan contadores de muestras de audio a timestamps. Dos casos controlados sirven como demostración funcional con resultados concretos, no como precisión general del clasificador de fraude.
+
+### 2026-10-05 — Llamada A benigna completada; llamada B aún pendiente
+
+El participante confirmó que se leyeron los cuatro bloques y pausas tal como estaban fijados, sin cortes audibles. El usuario no observó avisos en pantalla. Se recuperaron únicamente nueve artefactos nuevos de esta llamada, conservando los anteriores; no apareció un archivo WAV de referencia y no se calculó WER.
+
+Resultados observados:
+- Transporte: **299 paquetes recibidos y 299 escritos**, 2.312 frames; cero huecos de fuente, descartes del escritor, descartes de cierre o errores registrados. Cierre EOS recibido y escrito, archivo final no parcial.
+- ASR: una transcripción provisional aceptada, otra provisional cancelada —no un fallo— y una revisión final aceptada.
+- Decisión baseline final: **NO_INDICATIONS con evidencia INSUFFICIENT**. No se interpreta como verificación de legitimidad.
+- Extractor final: statement/advice, **cero avisos de conducta**. Coincide con la ausencia de avisos observada por el usuario en este caso.
+- El modelo semántico local permanece **no disponible por modelo ausente/tamaño no válido**; no se presenta este resultado como detección de un LLM o del nuevo encoder.
+- Los diarios terminales terminaron sin cola pendiente, desbordamientos ni errores.
+
+La fidelidad del ASR es **parcial**: conserva la negación inicial de solicitar secretos y una señal de consejo protector, pero transforma otras frases, incluida la instrucción de introducir datos personalmente y partes de la negación de dinero/acceso. Los textos originales se conservan privados sin repararlos. Ausencia de avisos en un escenario benigno no demuestra reconocimiento completo del guion ni precisión general del detector.
+
+La inferencia final tardó **6,833 s**, con **1,249 s de cola**. Desde la preparación de esa ventana hasta la decisión calculada publicada se observó aproximadamente **8,089 s**; es un proxy de procesamiento que excluye acumulación/transporte de audio y no mide frase decisiva → pantalla. La revisión provisional tuvo un proxy aproximado de 5,092 s. Un pequeño resto entre el contador EOS y el límite del último frame ASR permanece sin resolver a nivel de cobertura; no se convierte en pérdida de paquetes, palabras o tiempo supuesto.
+
+Se volvió a comprobar que los artefactos terminales de A eran estables y no existían archivos parciales. El receptor continúa activo porque Iniciar permanece habilitado; no se lo detuvo ni reinició. Modelo, configuración y APK permanecieron iguales. Se preparó una instantánea nueva antes de B, con teléfono sin llamada. Ambos participantes confirmaron su acuerdo para la simulación B, sin datos reales ni pagos. La llamada sospechosa y sus resultados siguen pendientes: el detector y los guiones no se ajustaron después de observar A.
