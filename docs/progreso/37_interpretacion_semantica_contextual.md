@@ -141,6 +141,14 @@ La mediana caliente en PC fue 2,521 s y p95 2,665 s; se conservan aparte un prim
 
 Se investiga además un bloqueo de tiempo real: si cada nuevo fragmento invalida cualquier evaluación todavía en curso, una llamada continua puede quedarse sin resultados. La solución en desarrollo separa las hipótesis de ventanas históricas cuya fuente sigue intacta de la evaluación actual, que debe mantenerse estrictamente vigente. No se arrastra automáticamente el mayor riesgo antiguo ni se confunden esas hipótesis con porcentajes o hechos verificados.
 
+### Resultado adverso v11: menos avisos no significa mejor detector
+
+Se ensayó una reformulación general de agencia, acto, destinatario, finalidad y modalidad, conservando el protocolo de fragmentos y sin copiar los cuatro errores anteriores como ejemplos. Prompt SHA256 `519e150b311876993f0153bcb7f16d265a34cd1b4b9915d6b840fe1fa150bc19`. En los 44 casos compartidos corrigió los cuatro avisos indebidos, pero introdujo tres omisiones de solicitudes actuales. En 32 contrastes nuevos de desarrollo detectó nueve de 16 positivos y omitió siete, sin avisos indebidos; hubo una abstención negativa. El total de 76 casos fue 28 positivos detectados, diez omitidos, cero avisos indebidos y 38 negativos restantes.
+
+Persistieron fallos con acción propia que beneficia al solicitante, presión indirecta, sinónimos y paso de relato a petición actual. Dos pares también discreparon entre variantes de fragmentación. **Se rechaza v11 como mejora del detector**: eliminar alertas a costa de perder solicitudes actuales contradice el objetivo. No se desplegó en Android ni se amplió automáticamente el ensayo. Se compara el perfil anterior sobre el mismo lote nuevo antes de decidir otra modificación; ninguno de estos datos constituye validación independiente o porcentaje de fraude.
+
+Los tres replays optativos del runtime se ejecutaron posteriormente con salidas nuevas exclusivas: 277 pruebas ejecutadas, sin fallos, errores ni omisiones. Esto resuelve la falta de ejecución de esos replays, no borra la desviación del envoltorio de instalación ni acredita calidad semántica o inferencia móvil concurrente.
+
 ## Evidencia y criterio de entrega
 
 La selección debe considerar detecciones omitidas, avisos indebidos, confusión de modalidad, atribución incorrecta, sensibilidad a transcripción imperfecta y latencia. Los tiempos de PC no prueban rendimiento en Android ni ejecución simultánea con Whisper. El teléfono tiene la integración de observación descrita arriba, sin modelo semántico ni nuevas alertas; las mediciones aisladas anteriores no equivalen a un detector desplegado.
