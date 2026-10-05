@@ -63,6 +63,8 @@ Actualización: [30 Revisión de significados y sonda aprendida](30_revision_hum
 
 Versión final de la etapa 34: **222 JVM y diez Android correctos**, tras corregir procedencia de canal/finalidad/tácticas entre fragmentos. Replay real repetido, todavía insuficiente.
 
+[35 Control aprendido](35_control_aprendido_conductas.md) registra el rechazo por transferencia insuficiente; [36 Conductas visibles](36_conductas_visibles_resultados.md) instala avisos revisables y reconoce coacción del último tramo sin reparar el objeto ASR. 248 JVM/15 Android correctos. Lote de desarrollo iterado: 17 positivos detectados, 23 omitidos, cero avisos en 40 negativos; expectativas sintéticas no revisadas, no exactitud de fraude. Nueva llamada posterior a instalación pendiente.
+
 1. Repetición telefónica de la corrección ASR del tail, sin asumir precisión por superar tests.
 2. Precisión de negaciones, acciones y dígitos en llamadas variadas con referencias alineadas.
 3. Validar el contexto revisable y las reglas SHADOW antes de alertas reales.
