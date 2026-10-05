@@ -34,6 +34,25 @@ Huella SHA256 del lote nuevo: `b56a9d37a1f4d5d18790d4e628af66fce288e0441e4647ed2
 
 Las primeras pruebas con una salida extensa de múltiples campos mostraron errores de atribución y abstenciones en modelos pequeños. Se conserva ese resultado adverso; no se presenta un modelo como ganador por ser más reciente o por responder JSON válido. Una comparación posterior con una tarea compacta es un experimento nuevo, no validación independiente después de ajustar el prompt.
 
+### Primeros resultados completos: modelos no seleccionados
+
+Cada celda muestra aciertos positivos / positivos omitidos / avisos indebidos / negativos sin aviso. Un negativo sin aviso puede ser abstención: **no es una llamada declarada segura**. Se evalúan expectativas de conductas preocupantes, no fraude verdadero.
+
+| Experimento local | Lote de 80 | Lote contextual de 24 |
+|---|---|---|
+| mDeBERTa multilingüe, FP32, ocho hipótesis fijas | 3 / 37 / 1 / 39 | 1 / 11 / 0 / 12 |
+| Archivo ONNX cuantizado oficial del mismo repositorio | 0 / 40 / 0 / 40 | 0 / 12 / 0 / 12 |
+| Qwen3 1.7B, prompt compacto v3, salida validada | 20 / 20 / 2 / 38 | 5 / 7 / 1 / 11 |
+| Gemma3 4B, mismo prompt v3, salida validada | No ejecutado en este lote | 6 / 6 / 3 / 9 |
+
+**Ninguno es un ganador validado.** El prompt v3 distingue explícitamente una solicitud dentro de la llamada de un relato pasado: presentar una transcripción al modelo no convierte todas sus frases en relatos. Esa aclaración se hizo durante desarrollo, por lo que sus resultados no son un test independiente.
+
+Qwen3 1.7B y Gemma3 4B reconocieron las dos solicitudes preocupantes de las llamadas recientes sin corregir el ASR. Sin embargo, sus omisiones y avisos indebidos en los contrastes impiden seleccionarlos solo por esos dos aciertos. Los cuatro casos reales son una comprobación estrecha, no una tasa de precisión representativa.
+
+El NLI FP32 tuvo mediana de 0,569 s por ocho hipótesis en PC y memoria muestreada máxima de 1,973 GB. El ONNX tuvo 0,295 s y 0,758 GB, pero **falló la comparación semántica**: seis decisiones diferentes y hasta 0,932 de diferencia en puntuación de implicación. Igual longitud de tokens y carga correcta no demuestran paridad. No se atribuye ese desacuerdo únicamente a cuantización sin una investigación adicional. Una carga inicial FP16 falló; se conservó el fallo y se corrigió a FP32 siguiendo la ficha del modelo, sin cambiar las hipótesis.
+
+Las unidades de tiempo anteriores no incluyen ASR ni prueban latencia móvil. Los siguientes candidatos incluyen Gemma4 E2B y Qwen3 4B; su selección sigue pendiente de evidencia, no de nombre o tamaño.
+
 ## Evidencia y criterio de entrega
 
 La selección debe considerar detecciones omitidas, avisos indebidos, confusión de modalidad, atribución incorrecta, sensibilidad a transcripción imperfecta y latencia. Los tiempos de PC no prueban rendimiento en Android ni ejecución simultánea con Whisper. El teléfono conserva la versión anterior hasta que exista evidencia suficiente para instalar la alternativa.
@@ -46,3 +65,4 @@ No se presenta porcentaje de fraude: ni softmax NLI, similitud, salida de un LLM
 - [mDeBERTa multilingüe NLI, ficha oficial del autor](https://huggingface.co/MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7).
 - [Qwen3 0.6B, ficha oficial](https://huggingface.co/Qwen/Qwen3-0.6B) y [Qwen3.5 0.8B, ficha oficial](https://huggingface.co/Qwen/Qwen3.5-0.8B). Tamaño pequeño o soporte multilingüe no equivalen a aptitud para detectar fraude.
 - [Ollama: salida estructurada](https://docs.ollama.com/capabilities/structured-outputs). Restringe formato, no corrección semántica.
+- [Google: Gemma4 en LiteRT-LM](https://developers.google.com/edge/litert-lm/models/gemma-4). Soporte y mediciones publicadas para otros dispositivos, no evidencia de rendimiento en el Samsung A71.
