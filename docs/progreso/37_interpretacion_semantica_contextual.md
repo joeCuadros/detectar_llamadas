@@ -389,3 +389,24 @@ El máximo de PSS muestreado cada 100 ms fue **899.757 KiB, aproximadamente 879 
 Las instancias, sesión, tensores y resultados se cierran; se confirmó la parada del muestreador. Las huellas protegidas de producción, modelo ASR, grabaciones y archivos secundarios anteriores permanecieron iguales. El teléfono terminó sin llamada ni captura activa. Solo se actualizaron los APK secundarios, sin desinstalar ni borrar datos.
 
 **Alcance actual:** ruta experimental texto → representaciones numéricas funcional en el Samsung. Todavía no integra Whisper simultáneo ni un extractor de actos, destinatarios y finalidad validado. La detección progresiva de fraude y la demora completa de la llamada siguen pendientes de evaluación específica.
+
+### 2026-10-05 — Primera prueba conjunta con Whisper: resultado rechazado
+
+Se preparó un experimento privado con una nueva frase neutral sintetizada localmente en español, convertida al frontend log-mel existente: 80 × 3.000 valores, con 930 frames de contenido y aproximadamente 9,3 segundos de audio. No se usaron grabaciones reales, MFCC como entrada de Whisper ni el texto esperado como pista de decodificación. La voz instalada es propietaria; no se atribuyen derechos de redistribución ni se publica el audio o APK del experimento. Sin una transcripción humana exacta de lo que efectivamente se oye, no se calcula WER.
+
+Se verificaron el modelo base, la configuración de ocho hilos y las bibliotecas nativas del APK realmente instalado, en lugar de asumir que un binario histórico de pruebas era equivalente. Se preparó un paquete secundario con una sola biblioteca C++ compatible según el inventario de símbolos; su carga real se comprobó durante el experimento. Las bibliotecas de Whisper y el tokenizador no se recompilaron para cambiar el comportamiento. El modelo ASR se copió únicamente a una ruta nueva del paquete secundario, con comprobaciones de huella y sin sobrescribir archivos desconocidos.
+
+Antes de ejecutar se corrigió el cierre del comprobador: solicitar cancelación, esperar a que termine el trabajador y solo entonces liberar el propietario nativo. Si el trabajador no termina, la prueba debe rechazar el resultado y conservar el propietario, sin afirmar que la cancelación cooperativa es una interrupción nativa garantizada. La preparación aprobó ocho controles y una nueva compilación; no hubo ejecución del modelo con la versión anterior de este cierre.
+
+La ejecución real, única y con criterios congelados, terminó **RECHAZADA**:
+- Whisper solo, con tokenizador y encoder cargados pero inactivos: **5,162 s** en la primera decodificación y **4,959 s** en la segunda. Ambas devolvieron exactamente el mismo texto.
+- Whisper con carga concurrente de contexto de 32 tokens: **5,638 s**, aproximadamente 0,679 s más que la referencia caliente de esta ejecución.
+- Las **ocho llamadas al encoder** tuvieron solapamiento temporal observado con Whisper. Sus resultados conservaron la paridad con ambas referencias de PC.
+- El texto concurrente cambió **un carácter** frente a la referencia caliente. El criterio de igualdad exacta falló: no se reparó el texto, relajó el criterio ni reclasificó el resultado como aprobado.
+- Por ese fallo, **no se ejecutó el escenario concurrente de 512 tokens**. Se completaron tres decodificaciones de ASR y ocho llamadas al encoder, no las cuatro y dieciséis previstas.
+- Máximo PSS muestreado cada 100 ms: **1.013.982 KiB, aproximadamente 990 MiB**; memoria nativa asignada muestreada: **1.351.815.800 bytes**. Son magnitudes diferentes y del proceso completo de pruebas, no un pico físico garantizado ni memoria exclusiva del modelo.
+- El estado térmico del sistema observado fue 0 antes, durante y después; no representa una medición de temperatura en grados ni una prueba de estabilidad térmica prolongada.
+
+Los modelos cargaron, no se observaron bloqueos durante las operaciones completadas y el trabajador, propietario nativo y muestreador cerraron correctamente. Las huellas de la app principal, modelo/configuración ASR, grabaciones y archivos secundarios anteriores permanecieron iguales; el teléfono terminó sin llamada ni captura activa. El experimento duró 19,692 s; los aproximadamente 96 s de la operación completa incluyen instalación, transferencia y protección de archivos, no latencia de una llamada.
+
+**Interpretación limitada:** una ejecución en orden fijo no permite atribuir causalmente la variación de texto a la concurrencia, cuantificar su frecuencia ni demostrar precisión de reconocimiento o fraude. Sí muestra que cargar ambos componentes es posible, y que este primer escenario no cumplió la estabilidad exacta exigida. Antes de llevarlo a producción hay que investigar la variación y comparar una planificación que priorice ASR o evite inferencias simultáneas; no se modificó todavía la app principal ni se considera validado el escenario de 512 tokens.
