@@ -454,3 +454,31 @@ El máximo PSS muestreado cada 100 ms en toda la prueba fue **529.785 KiB, aprox
 Se verificó que las entradas y el modelo mantuvieran sus huellas antes y después; se cerraron los ocho motores, el trabajador y el muestreador. La app principal, modelos/configuración de producción, grabaciones y archivos secundarios anteriores permanecieron intactos. El teléfono terminó sin llamada ni captura activa. El control duró 83,877 s; los 142,618 s de la operación completa incluyen instalación y verificaciones y no son latencia por fragmento.
 
 **Siguiente paso recomendado:** probar una corrección de reinicialización del estado responsable sin recargar los pesos, comparándola con el comportamiento del motor nuevo. No se ha aplicado esa corrección ni cambiado el ASR de producción. Este control usa un solo audio neutral; no demuestra estabilidad en todas las llamadas ni exactitud lingüística.
+
+### 2026-10-05 — Reinicio selectivo del muestreo, sin recargar pesos
+
+Se implementó en una copia privada de la fuente de Whisper una modificación de una línea: reinicializar el generador de muestreo del decoder inicial al comienzo de cada transcripción. No se cambió el modelo, mel, idioma, beam, temperatura ni configuración de hilos; tampoco se abrió un motor nuevo entre los tres trabajos de cada variante.
+
+Para aislar la modificación se recompilaron tanto el control sin cambio como la variante corregida con la misma fuente fijada, herramientas y opciones. Se verificó la igualdad de las órdenes de compilación, normalizando únicamente las rutas de las dos carpetas privadas. En el empaquetado A/B, JNI, GGML y biblioteca C++ son idénticos; cambia únicamente la biblioteca del núcleo de Whisper. Los binarios recompilados no se asumieron idénticos a los ya instalados: primero se comprobó que el control reprodujera sus resultados previos.
+
+La comparación planificada utilizó dos procesos de pruebas separados, control y reinicio, para evitar cargar dos bibliotecas con los mismos símbolos nativos en un solo proceso. Fueron dos fases del mismo experimento congelado, no reintentos. Los fallos de preparación de rutas quedaron registrados antes de la compilación correcta; no ejecutaron inferencia. Los controles de fuente y propiedad de motores aprobaron antes del experimento.
+
+| Variante | Tres transcripciones reutilizando un motor | Mediana de inferencia |
+|---|---|---:|
+| Control recompilado | Primero y segundo iguales; tercero cambia el mismo carácter | 4,425 s |
+| Reinicio selectivo | Los tres textos idénticos a la referencia del motor nuevo | 4,464 s |
+
+El control coincidió exactamente con las tres salidas del motor reutilizado de la etapa anterior. La variante corregida mantuvo los pesos residentes: **una apertura del motor y tres transcripciones**, sin recarga entre ellas. Sus dos inferencias posteriores a la primera tardaron **4,464 s y 4,300 s**. La diferencia entre medianas A/B fue aproximadamente 39 ms en esta ejecución; tres muestras y orden fijo no permiten atribuirle un coste general garantizado al reinicio.
+
+Este A/B aporta evidencia experimental de que el reinicio de ese generador elimina la variación reproducida en **este audio neutral**. No demuestra mejora de WER, precisión lingüística general, estabilidad durante una llamada prolongada ni reconocimiento de fraude. Se completaron seis transcripciones, dos aperturas y dos cierres, sin encoder ni tokenizador contextual. Entradas, modelo, app principal, configuración, grabaciones y archivos secundarios anteriores conservaron sus huellas. Trabajador, propietario nativo y muestreador cerraron correctamente. La corrección permanece únicamente en la versión experimental: **no se instaló en la app principal**.
+
+### Estado para presentar el avance y preparar una llamada real
+
+Conviene separar tres resultados:
+1. **Captura y transporte:** hay pruebas de llamadas y correcciones documentadas del flujo ESP32 → móvil. Una nueva llamada controlada debe volver a comprobar continuidad.
+2. **ASR y compatibilidad contextual:** se validaron tokenización, conservación numérica del encoder y ahora repetibilidad del caso ASR reproducido sin recargar pesos. Son resultados técnicos concretos, con límites y recibos conservados.
+3. **Detección flexible de fraude:** todavía no existe un clasificador contextual nuevo validado y conectado al encoder para avisos de producción. Las reglas y tarjetas de conducta experimentales no equivalen a fraude confirmado. Las últimas etapas de compatibilidad/ASR no midieron precisión de fraude ni sustituyen las ocho referencias humanas pendientes.
+
+Las cuatro llamadas de contraste documentadas al inicio de este seguimiento no produjeron avisos, incluidos dos escenarios preocupantes; corresponden a aquella etapa y no constituyen una evaluación actual y general de todos los cambios posteriores. No se debe presentar una tasa de acierto ni afirmar detección fiable a partir de esos registros, de las pruebas sintéticas o de la similitud del encoder.
+
+**Próxima demostración razonable:** después de integrar e instalar la corrección ASR en la app principal, realizar llamadas consentidas y controladas de contraste, con referencia de lo realmente hablado, tiempos por fragmento y registro de avisos u omisiones. Puede presentarse como validación técnica de captura, transcripción y comportamiento experimental. Para presentarla como resultado de detección de fraude hacen falta además referencias humanas de solicitud/relato/consejo/negación, actor/destinatario/finalidad y una evaluación del clasificador, incluidos falsos positivos, omisiones y evolución del riesgo. Ni esa instalación ni esa validación de fraude se realizaron en esta etapa.
