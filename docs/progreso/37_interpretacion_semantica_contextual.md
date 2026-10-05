@@ -165,6 +165,16 @@ Diez conversaciones sintéticas nuevas se evaluaron por cuatro prefijos acumulat
 
 La mediana de las 116 ejecuciones en PC fue 0,878 s y p95 0,989 s; estas mediciones no demuestran una aceleración causada por el prompt ni rendimiento móvil concurrente con ASR. Se prepara una comparación aislada en teléfono con el mismo protocolo y casos de fallo, antes de habilitarlo en producción. Las etiquetas siguen siendo expectativas de desarrollo no revisadas por personas, no fraude confirmado ni calibración de confianza.
 
+### v13 y prueba móvil v12: límites que siguen abiertos
+
+Una extensión general sobre vigencia, retirada de la misma petición y aclaración de relato/cita conservó el núcleo v12. Prompt SHA256 `369e17fdb4673c05e296113908c0f5dcfb85acfcc5e2b098888e8de1d347c24f`. Los mismos 76 casos mantuvieron exactamente 37 positivos detectados, siete avisos indebidos y una omisión. En los 40 prefijos mejoró de 31 a 33 interpretaciones aceptadas, conservando los 18 indicios esperados. Persisten siete errores de prefijos; no se declara una solución contextual general ni se activó v13 en Android.
+
+El soporte de perfiles experimentales pasó 293 pruebas JVM sin fallos ni omisiones, incluyendo los tres replays; el conjunto Python pasó 85 pruebas. La producción conserva el perfil anterior sin modelo semántico. El primer intento móvil se detuvo **antes de inferir**: Windows había convertido un salto LF del archivo humano de instrucciones a CRLF. El prompt realmente enviado al modelo en PC seguía siendo el congelado LF, pero el archivo exportado no tenía los mismos bytes. Se preservó el fallo y se corrigió únicamente la exportación con escritura de bytes UTF8, verificación del archivo crudo y regresiones; no se modificaron audios, transcripciones, etiquetas ni resultados.
+
+En el intento móvil corregido se ejecutó **solo uno de los 17 casos previstos**. La categoría coincidió con su referencia PC, pero el tiempo total fue 60,009 s: preparación fría 48,454 s, envío/inferencia 11,356 s y cierre aproximadamente 0,004 s. El PSS muestreado fue 3.000.060 KiB. El ensayo superó el límite de expansión de 45 s y se detuvieron los 16 restantes: el éxito del test instrumental no implica superar el criterio de tiempo. Los 54 archivos protegidos permanecieron intactos, sin modelo ni APK nuevo de producción, y sin ASR concurrente.
+
+Una comparación de configuración no encontró cambios en CPU4, contexto2048 o muestreo. Frente a la primera ventana v8, el prefill del usuario fue similar, pero la decodificación reportada pasó de nueve tokens a 3,006 tokens/s a nueve tokens a 0,928 tokens/s. Las cachés y la preparación diferían; no hay medición contemporánea que pruebe una causa térmica o de carga. Esta única prueba no mide precisión global ni todas las condiciones calientes. Se investigan alternativas de modelo y formato de salida antes de ampliar o desplegar.
+
 ## Evidencia y criterio de entrega
 
 La selección debe considerar detecciones omitidas, avisos indebidos, confusión de modalidad, atribución incorrecta, sensibilidad a transcripción imperfecta y latencia. Los tiempos de PC no prueban rendimiento en Android ni ejecución simultánea con Whisper. El teléfono tiene la integración de observación descrita arriba, sin modelo semántico ni nuevas alertas; las mediciones aisladas anteriores no equivalen a un detector desplegado.
