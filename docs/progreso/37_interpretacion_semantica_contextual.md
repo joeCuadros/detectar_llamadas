@@ -131,7 +131,15 @@ En una prueba móvil aislada, una entrada sintética de 10.000 caracteres excedi
 
 Un perfil v9 distingue exposición actual, coerción actual, acción propia, otras acciones actuales, relatos/consejos y contexto incierto. En los mismos 120 casos de desarrollo, promover a un nivel adicional solo las coincidencias compatibles con v8 dejó 53 positivos promovidos y un aviso indebido. Siete positivos no alcanzaron ese nivel adicional: **conservan el indicio inicial**, no se consideran seguros. La primera evaluación sigue detectando 60 positivos con nueve avisos indebidos. Usar la segunda como veto perdería esas siete conductas; por eso no se adopta ese veto.
 
-Son prompts correlacionados del mismo modelo, sobre casos ya expuestos, sin etiquetas humanas completas de roles o finalidad. Estos resultados no son porcentajes calibrados de fraude. El perfil v9 todavía no está validado en el flujo móvil. Se congeló un perfil v10 para interpretar fragmentos originales y cobertura parcial; su lote inicial se prueba antes de ampliar los ensayos o activar inferencia móvil.
+Son prompts correlacionados del mismo modelo, sobre casos ya expuestos, sin etiquetas humanas completas de roles o finalidad. Estos resultados no son porcentajes calibrados de fraude. El perfil v9 todavía no está validado en el flujo móvil.
+
+### Fragmentación y cobertura parcial: resultado del primer lote v10
+
+El perfil v10 conserva arrays de fragmentos originales y marcas de cobertura, sin unirlos en una transcripción reparada. Prompt SHA256 `6be42ad439d5d3b338fc8f192df0c99b84f50b2597e8eb136599667239e242ea`. El lote inicial de 44 casos terminó: las cuatro referencias históricas y los 16 contrastes mixtos conservaron sus expectativas; los 24 casos nuevos, sintéticos y no revisados por personas, dieron 12 positivos detectados, cero omitidos y cuatro avisos indebidos. Dos pares de consejos protectores y citas de una petición pasada se interpretaron erróneamente como solicitud actual, tanto en la variante unida como en la fragmentada. La consistencia entre variantes no equivale a corrección semántica.
+
+La mediana caliente en PC fue 2,521 s y p95 2,665 s; se conservan aparte un primer arranque de 15,861 s y un caso posterior de 15,667 s sin atribuir su causa. No se amplió automáticamente a 120 casos ni se activó el perfil en Android. Las marcas de cobertura parcial no vetaron las solicitudes observables, pero tampoco hubo abstenciones: el ensayo no demuestra incertidumbre bien calibrada. La suite Python conjunta de integridad, probe, contraste contextual y NLI pasó 75 pruebas; eso no sustituye los errores de interpretación observados.
+
+Se investiga además un bloqueo de tiempo real: si cada nuevo fragmento invalida cualquier evaluación todavía en curso, una llamada continua puede quedarse sin resultados. La solución en desarrollo separa las hipótesis de ventanas históricas cuya fuente sigue intacta de la evaluación actual, que debe mantenerse estrictamente vigente. No se arrastra automáticamente el mayor riesgo antiguo ni se confunden esas hipótesis con porcentajes o hechos verificados.
 
 ## Evidencia y criterio de entrega
 
