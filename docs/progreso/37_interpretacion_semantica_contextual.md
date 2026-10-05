@@ -147,6 +147,8 @@ Se ensayó una reformulación general de agencia, acto, destinatario, finalidad 
 
 Persistieron fallos con acción propia que beneficia al solicitante, presión indirecta, sinónimos y paso de relato a petición actual. Dos pares también discreparon entre variantes de fragmentación. **Se rechaza v11 como mejora del detector**: eliminar alertas a costa de perder solicitudes actuales contradice el objetivo. No se desplegó en Android ni se amplió automáticamente el ensayo. Se compara el perfil anterior sobre el mismo lote nuevo antes de decidir otra modificación; ninguno de estos datos constituye validación independiente o porcentaje de fraude.
 
+La comparación emparejada posterior completó los mismos 76 casos, verificando coincidencia de las huellas de sus ventanas originales: v10 obtuvo 37 positivos detectados, nueve avisos indebidos, un positivo omitido y 29 negativos restantes; v11 obtuvo 28 positivos detectados, cero avisos indebidos, diez positivos omitidos y 38 negativos restantes. El total de errores fue diez en ambos, pero intercambiar nueve omisiones por nueve alertas eliminadas no los hace equivalentes para este objetivo. El lote nuevo ya está expuesto en desarrollo, no es una prueba independiente.
+
 Los tres replays optativos del runtime se ejecutaron posteriormente con salidas nuevas exclusivas: 277 pruebas ejecutadas, sin fallos, errores ni omisiones. Esto resuelve la falta de ejecución de esos replays, no borra la desviación del envoltorio de instalación ni acredita calidad semántica o inferencia móvil concurrente.
 
 ### Reparación del descarte durante habla continua
