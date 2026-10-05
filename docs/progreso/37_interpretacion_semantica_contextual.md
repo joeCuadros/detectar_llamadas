@@ -358,3 +358,34 @@ Una segunda ejecución, autorizada por separado, completó la batería:
 Se observaron y verificaron las identidades distintas del proceso objetivo y del paquete de recursos. Las huellas protegidas de la app principal, ASR, grabaciones y archivos anteriores de los paquetes secundarios permanecieron iguales. El teléfono terminó sin llamada, servicio de captura ni archivos parciales. No se instaló un nuevo APK de producción.
 
 La operación de instalación y verificaciones duró aproximadamente 62 segundos: no es latencia de tokenización. El siguiente paso es integrar tokenización y encoder en el comprobador secundario, y después medir concurrencia con Whisper, memoria y temperatura. La precisión de actos, destinatarios y finalidad requiere una evaluación aparte; no se considera resuelta por esta compatibilidad.
+
+### 2026-10-05 — Integración experimental texto → tokenizador → encoder en Android
+
+Se conectó el texto original al tokenizador oficial y sus salidas a una única sesión del encoder ya validado, dentro del paquete secundario. La app principal y la captura de llamadas no se modificaron. Se conservaron las referencias de PC y los 32 casos de tokenización, sin generar nuevas etiquetas ni utilizar cabezas de clasificación previamente rechazadas.
+
+La preparación aprobó seis controles de capacidad y entrada, más seis de protección del informe. Se comprobaron los nueve enlaces entre texto original, tokens y matrices de referencia. Una comparación inicial de dimensiones falló antes de compilar o inferir: se aclaró la conversión explícita de un vector de tokens a un lote de una entrada, sin modificar el contenido.
+
+Una única ejecución móvil completó:
+- **32 comprobaciones de tokenización exacta**.
+- **9 ejecuciones integradas con referencia numérica de PC**, más **27 repeticiones calientes**.
+- **6 invariancias** de padding y longitud.
+- **22 casos sin referencia de encoder**, declarados como tales y sin inferencia; no se contabilizan como paridad del encoder.
+- **1 entrada de 602 tokens**, conservada completa y rechazada por capacidad antes de crear tensores o ejecutar el encoder.
+
+Las salidas de los nueve casos coincidieron numéricamente con ambas referencias congeladas: similitud mínima frente a FP32 de 0,999999987 por token y 0,999999991 para la representación agregada; las seis invariancias alcanzaron 1 en esta batería. Son medidas de conservación numérica, no de confianza o precisión de fraude.
+
+Medianas de procesamiento conjunto caliente, con validaciones y copia de resultados incluidas:
+
+| Longitud asignada | Tokenizador + encoder + comprobaciones | Llamada al encoder |
+|---|---:|---:|
+| 32 tokens | 35,05 ms | 32,04 ms |
+| 128 tokens | 128,92 ms | 120,15 ms |
+| 512 tokens | 646,67 ms | 615,12 ms |
+
+La inicialización del tokenizador tardó 1,178 s; la sesión del encoder, 1,298 s; verificar el archivo del modelo, 0,288 s. La batería completa duró 13,601 s e incluye todas las repeticiones y comparaciones; no equivale a la demora de una alerta.
+
+El máximo de PSS muestreado cada 100 ms fue **899.757 KiB, aproximadamente 879 MiB**, y el de memoria nativa asignada, **794.659.560 bytes**. Son mediciones del proceso combinado de pruebas, con referencias y comprobaciones presentes, no una suma de mediciones anteriores ni el pico real garantizado. Este coste exige medir la convivencia con Whisper antes de promover la integración a llamadas.
+
+Las instancias, sesión, tensores y resultados se cierran; se confirmó la parada del muestreador. Las huellas protegidas de producción, modelo ASR, grabaciones y archivos secundarios anteriores permanecieron iguales. El teléfono terminó sin llamada ni captura activa. Solo se actualizaron los APK secundarios, sin desinstalar ni borrar datos.
+
+**Alcance actual:** ruta experimental texto → representaciones numéricas funcional en el Samsung. Todavía no integra Whisper simultáneo ni un extractor de actos, destinatarios y finalidad validado. La detección progresiva de fraude y la demora completa de la llamada siguen pendientes de evaluación específica.
