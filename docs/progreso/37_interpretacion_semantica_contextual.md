@@ -310,3 +310,22 @@ Resultados de la ejecución aislada:
 - Ejecución total de preparación y pruebas: 14,579 segundos en PC. El pico del proceso fue aproximadamente 2,30 GB; no es memoria de inferencia del celular.
 
 Se corrigió la pérdida que disparaba los controles en estas entradas sintéticas, manteniendo el criterio predefinido. No se afirma equivalencia bit a bit, ausencia de error para cualquier texto ni mejora de clasificación. Las evidencias originales y los intentos rechazados se preservaron; no se instaló ni modificó la app. El siguiente paso es medir esta variante en el Samsung, incluyendo después tokenización y convivencia con ASR, antes de evaluar el extractor contextual y sus alertas.
+
+### Validación aislada de la variante corregida en Samsung A71
+
+Se construyó un paquete secundario de pruebas con ONNX Runtime 1.27 disponible localmente y se auditó su contenido antes de instalarlo. El paquete final contiene únicamente 37 recursos neutrales: un manifiesto y 36 matrices de referencia. Se excluyeron los recursos históricos que el benchmark heredaba inicialmente, sin borrarlos. La preparación tuvo fallos de configuración de SDK y rutas; se documentaron y no se instalaron esos paquetes. Del primer APK de pruebas rechazado se conservó la huella, pero sus bytes fueron sobrescritos antes de archivarlos; no se afirma conservar ese artefacto completo.
+
+Después de recuperar la autorización USB, se comprobó que el teléfono no tenía llamada ni servicio de captura activo y que no existían grabaciones parciales. Se actualizó únicamente el paquete de benchmark, sin desinstalarlo, borrar datos ni instalar un APK de producción. Se ejecutó una sola prueba neutral con CPU de dos hilos y un hilo inter-operador.
+
+Resultados:
+- Nueve de nueve casos aprobados contra las referencias de PC del modelo original y de la variante corregida.
+- Seis de seis invariancias de padding y longitud aprobadas en Android.
+- Similitud mínima por token frente a FP32: 0,999999987; frente a la misma variante de PC: prácticamente 1. Son medidas numéricas, no confianza de fraude.
+- Inicialización de sesión: 1,173 segundos; comprobación del archivo del modelo: 0,295 segundos.
+- Medianas de tres ejecuciones: aproximadamente 0,032 segundos para 32 tokens, 0,119 para 128 y 0,612–0,617 para 512.
+- Pico de PSS del proceso muestreado cada 100 ms: 571.965 KiB; pico de memoria nativa asignada: 514.315.320 bytes. Incluyen el benchmark y sus comparaciones, no representan exclusivamente la memoria del modelo.
+- Toda la prueba de nueve casos, repeticiones y comparaciones duró aproximadamente 11 segundos. Los 82 segundos de la operación completa incluyen instalación, transferencia y verificación de archivos; no son demora por fragmento.
+
+Las huellas de la app principal, modelo ASR y metadatos protegidos de grabaciones coincidieron antes y después; también se conservaron los archivos anteriores del benchmark. El modelo móvil coincide con el archivo de PC y no se activaron nuevas alertas.
+
+El resultado valida la conservación numérica y el coste del encoder con entradas previamente tokenizadas y el teléfono en reposo. Todavía no valida tokenización móvil, procesamiento simultáneo con Whisper, temperatura sostenida, retención de todo el contexto ni clasificación de fraude. El siguiente paso es verificar tokenización y entrada contextual en el celular, seguido del extractor de actos y roles con referencias adecuadas; las métricas de este benchmark no sustituyen esa evaluación.
