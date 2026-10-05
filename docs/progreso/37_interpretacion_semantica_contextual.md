@@ -53,6 +53,36 @@ El NLI FP32 tuvo mediana de 0,569 s por ocho hipótesis en PC y memoria muestrea
 
 Las unidades de tiempo anteriores no incluyen ASR ni prueban latencia móvil. Los siguientes candidatos incluyen Gemma4 E2B y Qwen3 4B; su selección sigue pendiente de evidencia, no de nombre o tamaño.
 
+## Segunda comparación: contexto flexible y coste móvil medido
+
+El prompt compacto v4 devuelve una categoría semántica y una cita breve del texto original, sin necesitar que el baseline reconozca palabras concretas. Se añadió un lote congelado de 16 contrastes de alcance: relatos o consejos seguidos de una solicitud actual, citas educativas, negación selectiva y solicitudes indirectas. Sus expectativas siguen siendo de desarrollo, no etiquetas humanas de fraude. SHA256: `063451d893d19d2dc58a657f62d66585b455bb3e2e8c6cbdd96833022c9a8df0`.
+
+Resultados validados, con el mismo prompt v4; orden: aciertos positivos / positivos omitidos / avisos indebidos / negativos sin aviso:
+
+| Modelo local en PC | Lote de 80 | Contextual de 24 | Alcance mixto de 16 |
+|---|---|---|---|
+| Gemma4 E2B | 39 / 1 / 9 / 31 | 12 / 0 / 1 / 11 | 8 / 0 / 0 / 8 |
+| Qwen3 4B, alias thinking-2507 | 39 / 1 / 5 / 35 | 11 / 1 / 3 / 9 | 7 / 1 / 1 / 7 |
+
+Ambos interpretaron conforme a lo esperado las cuatro transcripciones originales recientes. Eso no compensa los avisos indebidos en los contrastes ni prueba generalización. En Qwen, una respuesta positiva del lote de 80 modificó su cita y fue rechazada: se conserva como omisión validada, no se cuenta como acierto por su categoría sin evidencia. La etiqueta Ollama `qwen3:4b` corresponde en esta ejecución al modelo thinking-2507; la variante instruct-2507 se compara por separado, sin intercambiar identidades.
+
+### No borrar una solicitud actual porque antes hubo un consejo
+
+Una segunda evaluación de alcance con Gemma4 redujo los avisos indebidos, pero como veto obligatorio perdió demasiados positivos. En los 120 contrastes, el primer indicio obtuvo 59 aciertos positivos, 1 omisión y 10 avisos indebidos. Exigir confirmación de solicitud actual por la segunda evaluación dejó 40 aciertos, 20 omisiones y 1 aviso indebido. En el lote mixto perdió cuatro de ocho solicitudes actuales.
+
+Por eso **se rechaza ese veto como solución**. Un diagnóstico por niveles puede conservar el indicio inicial y mostrar desacuerdo contextual, sin declarar segura la llamada ni retrasar el primer indicio hasta la segunda respuesta. Es una alternativa en estudio, todavía no integrada. Dos prompts sobre los mismos pesos están correlacionados: no constituyen verificación independiente ni una probabilidad de fraude. Las sumas de tiempos de dos ejecuciones separadas en PC tampoco son una medición del pipeline en vivo.
+
+### Prueba aislada real en Samsung A71: Gemma4 no cumple el tiempo requerido
+
+Se ejecutó LiteRT-LM Android 0.17.1 en una aplicación experimental separada, sin modificar la aplicación de producción. El archivo de modelo se verificó en PC y teléfono: SHA256 `181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`. No se supone paridad universal con la cuantización de Ollama.
+
+- CPU, cuatro hilos: inicialización 8,978 s; una solicitud original preocupante, con motor residente, 19,111 s; PSS máximo muestreado del proceso de aproximadamente 2,25 GiB.
+- GPU asistida: inicialización 22,463 s; las cuatro solicitudes originales tardaron 24,191 / 31,573 / 27,460 / 34,137 s. Repetir una con motor residente y conversación nueva tardó 27,279 s; PSS máximo muestreado de aproximadamente 1,77 GiB.
+- Los registros muestran delegación OpenCL del modelo principal. El muestreador y pequeños auxiliares usaron CPU: no se etiqueta como ejecución puramente GPU ni como un fallo total de delegación.
+- Las cuatro categorías GPU coincidieron con las expectativas de estas pruebas y las citas fueron literales. Pasar la instrumentación prueba ejecución del ensayo, no precisión general del detector.
+
+**No alcanza los 7–8 segundos aceptados**, incluso excluyendo inicialización. No se probó ejecución simultánea con Whisper ni latencia desde el habla hasta el aviso. El experimento no justifica desplegar este modelo y poner en riesgo captura o ASR. La comparación compacta con modelos menores continúa; el detector semántico de producción sigue pendiente.
+
 ## Evidencia y criterio de entrega
 
 La selección debe considerar detecciones omitidas, avisos indebidos, confusión de modalidad, atribución incorrecta, sensibilidad a transcripción imperfecta y latencia. Los tiempos de PC no prueban rendimiento en Android ni ejecución simultánea con Whisper. El teléfono conserva la versión anterior hasta que exista evidencia suficiente para instalar la alternativa.
