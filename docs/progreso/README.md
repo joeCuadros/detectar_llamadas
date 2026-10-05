@@ -61,6 +61,8 @@ Actualización: [30 Revisión de significados y sonda aprendida](30_revision_hum
 
 [33 Comparación ASR del mismo MEL](33_comparacion_asr_mismo_mel.md) mide once inferencias sin prompt: Small mejora palabras pero excede el presupuesto, y beam reducido empeora Base. [34 Continuidad protectora e incertidumbre](34_continuidad_protectora_incertidumbre.md) instala vínculo explícito entre finales y presentación conservadora: 219 JVM y nueve Android correctos. La llamada original aún no permite confirmar el propósito ni activar alertas; los controles sintéticos no ocultan ese límite.
 
+Versión final de la etapa 34: **222 JVM y diez Android correctos**, tras corregir procedencia de canal/finalidad/tácticas entre fragmentos. Replay real repetido, todavía insuficiente.
+
 1. Repetición telefónica de la corrección ASR del tail, sin asumir precisión por superar tests.
 2. Precisión de negaciones, acciones y dígitos en llamadas variadas con referencias alineadas.
 3. Validar el contexto revisable y las reglas SHADOW antes de alertas reales.

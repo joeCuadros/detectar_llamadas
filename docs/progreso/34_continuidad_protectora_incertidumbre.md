@@ -2,6 +2,8 @@
 
 Fecha: 2026-10-05. APK actualizado mediante instalación conservadora en Samsung A71, sin llamada activa ni archivos parciales. **219 pruebas JVM correctas, cero omitidas, y nueve comprobaciones Android correctas.** Whisper, pesos y firmware conservados.
 
+**Cierre corregido de esta etapa:** la inspección posterior detectó que remapear solo spans dejaba atributos del fragmento izquierdo en el hecho derecho. Se corrigió reextrayendo canal, finalidad, identidad, tácticas y participantes de consejos exclusivamente del texto derecho; el análisis unido solo autoriza modalidad y referencia pronominal explícita con sus dos soportes. No produjo alerta automática, pero era un error de procedencia. Tres regresiones JVM y una Android adicionales verifican atributos solo izquierdos, derechos y contradictorios. La versión final instalada supera **222 JVM, cero omitidos/fallos, y diez Android**. El replay real se repitió: permanece insuficiente, sin vinculaciones artificiales ni alertas.
+
 ## Cambios locales implementados
 
 El evaluador SHADOW reconoce dos vínculos lingüísticos acotados entre fragmentos:
