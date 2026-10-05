@@ -36,7 +36,7 @@ El baseline anterior publicó ausencia de indicios con suficiencia insuficiente.
 
 Se copió el mismo MEL registrado, verificando SHA, y se reprodujo el último intervalo (2339 frames) en Samsung por la ruta JNI productiva cancelable: mismo Base, CPU8, beam5, contexto completo, normalización productiva y sin prompt del guion. Una prueba instrumentada correcta; invocación nativa en reposo **6,359 s**, no latencia telefónica.
 
-Las deformaciones clave y repetición del bloque persistieron en el replay. La puntuación/puntuación textual no fue idéntica, por lo que no se afirma igualdad exacta de hipótesis. Esto reproduce la degradación fuera del contexto en vivo; **no determina origen acústico/frontend ni descarta toda influencia de concurrencia**. La repetición es incompatible con el guion declarado de una sola lectura, pero no se atribuye una causa sin waveform.
+Las deformaciones clave y repetición del bloque persistieron en el replay. La segmentación y la puntuación textual no fueron idénticas, por lo que no se afirma igualdad exacta de hipótesis. Esto reproduce la degradación fuera del contexto en vivo; **no determina origen acústico/frontend ni descarta toda influencia de concurrencia**. La repetición es incompatible con el guion declarado de una sola lectura, pero no se atribuye una causa sin waveform.
 
 Modelo/perfil productivos, APK y firmware no se cambiaron. Se preservaron fixture y resultados anteriores; el fixture se restauró byte a byte y los resultados nuevos se conservaron por append. El primer intento de restauración por stdin truncó la copia de prueba; se recuperó íntegramente del backup mediante transferencia de archivo y verificación binaria. La grabación MEL original permaneció intacta.
 
