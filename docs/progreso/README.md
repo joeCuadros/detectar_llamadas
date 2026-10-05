@@ -33,6 +33,10 @@ El alcance es documentación curada, no una publicación automática de todo el 
 
 | [20 Límites en repetición](20_repeticion_limites_detector.md) | Dos capturas completas; detector omite la petición y cancelación final tarda | Evaluación negativa; estado irresuelto y diario contextual pendientes |
 
+| [21 Diario y abstención](21_diario_contextual_incertidumbre.md) | Decisiones privadas acotadas y acción irresuelta explícita | APK instalado; 136 JVM y ocho Android; llamada nueva pendiente |
+| [22 Piloto semántico](22_piloto_semantico_espanol.md) | 90 ejemplos sintéticos, tres entrenamientos y controles | 21 pruebas Python; precisión insuficiente, modelo no desplegado |
+| [23 Contraste de modalidad](23_contraste_modalidad_setfit.md) | Objetivo contrastivo separa petición/consejo/negación/relato | Implementado; no supera al control congelado |
+
 ## Cómo leer la evidencia
 
 - **Implementado**: existe cambio funcional; no significa validado para fraude.
@@ -56,4 +60,4 @@ Los cambios se desarrollaron mediante implementación directa; no se generaron a
 ## Investigación posterior a la repetición
 
 - [Literatura contextual y reproducibilidad](../research-context-purpose-20261004.md): cuatro papers, límites de idioma/datos/hardware y separación robocall/spoof/fraude.
-- [Primer experimento semántico](../research-semantic-engine-choice-20261004.md): MiniLM/SetFit multietiqueta como candidato, sin entrenamiento ni instalación; no equivale a modelo ganador.
+- [Primer experimento semántico](../research-semantic-engine-choice-20261004.md): recomendación inicial, seguida por las etapas 22/23 con resultados negativos y límites; no equivale a modelo ganador.

@@ -2,6 +2,8 @@
 
 Fecha: 2026-10-04. Recomendación para el siguiente experimento; **ningún nuevo modelo entrenado, instalado o aprobado**. Sin cambios en captura, Whisper, firmware o APK. Review disabled/unmanaged. Material real privado; no conversaciones enviadas a proveedores.
 
+**Actualización posterior:** el párrafo anterior describe el estado al formular la recomendación. Ya se ejecutaron [tres entrenamientos y controles](progreso/22_piloto_semantico_espanol.md), y se desarrolló un [contraste de modalidad](progreso/23_contraste_modalidad_setfit.md). La precisión sigue siendo insuficiente; ningún modelo semántico nuevo fue desplegado. El [diario contextual](progreso/21_diario_contextual_incertidumbre.md) sí se instaló en un APK posterior, conservando Whisper.
+
 ## Recomendación concreta
 
 Sustituir la dependencia de verbos exactos por un encoder semántico multietiqueta adaptado al español y errores ASR, con memoria revisable de evidencias y política separada de alertas. Primer candidato de desarrollo: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` ajustado mediante SetFit; comparar un encoder `jhu-clsp/mmBERT-small` y un LLM pequeño como controles, no asumir ganador por novedad o parámetros.
