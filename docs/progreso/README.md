@@ -36,6 +36,8 @@ El alcance es documentación curada, no una publicación automática de todo el 
 | [21 Diario y abstención](21_diario_contextual_incertidumbre.md) | Decisiones privadas acotadas y acción irresuelta explícita | APK instalado; 136 JVM y ocho Android; llamada nueva pendiente |
 | [22 Piloto semántico](22_piloto_semantico_espanol.md) | 90 ejemplos sintéticos, tres entrenamientos y controles | 21 pruebas Python; precisión insuficiente, modelo no desplegado |
 | [23 Contraste de modalidad](23_contraste_modalidad_setfit.md) | Objetivo contrastivo separa petición/consejo/negación/relato | Implementado; no supera al control congelado |
+| [24 Expansión española](24_expansion_semantica_desarrollo.md) | 512 variantes nuevas, train/dev explícitos y entrenamiento con controles | 51 pruebas Python; transferencia limitada, sin modelo nuevo móvil |
+| [25 Ventanas revisables](25_ventanas_revisiones_semanticas.md) | Doce secuencias con corrección/retractación y contraste ventana/contexto | Reproducido offline; ventanas pierden alcance, no alertas aprobadas |
 
 ## Cómo leer la evidencia
 
