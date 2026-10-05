@@ -90,7 +90,19 @@ La auditoría restauró exclusivamente instrucciones humanas desde archivos UTF8
 
 En PC, Gemma4 E2B v6 conservó las expectativas de las cuatro transcripciones originales y obtuvo 8 aciertos positivos, 0 omisiones y 0 avisos indebidos en los 16 contrastes de alcance mixto. Dos negativos fueron abstenciones, no declaraciones de seguridad. Son casos ya expuestos en desarrollo: no validación independiente ni garantía de cobertura general.
 
-En esos mismos 20 casos, excluyendo el primero de cada ejecución, la mediana de tiempo de PC pasó de 3,008 s a 2,819 s y el percentil 95 de 3,550 s a 2,960 s. La mediana de tokens generados pasó de 53 a 29, pero la entrada aumentó de 394 a 475 tokens. La primera respuesta v6 con carga tardó 20,093 s. Estos datos no prueban ahorro en Android: la prueba móvil v6 está pendiente y no se ha instalado un detector nuevo en producción.
+En esos mismos 20 casos, excluyendo el primero de cada ejecución, la mediana de tiempo de PC pasó de 3,008 s a 2,819 s y el percentil 95 de 3,550 s a 2,960 s. La mediana de tokens generados pasó de 53 a 29, pero la entrada aumentó de 394 a 475 tokens. La primera respuesta v6 con carga tardó 20,093 s. Estos datos no prueban ahorro en Android.
+
+### Resultado móvil v6: tampoco se selecciona todavía
+
+LiteRT-LM 0.17.1 rechazó `uniqueItems` en el esquema antes de generar respuesta. Se preservó ese fallo y se derivó un esquema móvil que elimina únicamente esa palabra clave; la validación del host sigue rechazando identificadores duplicados. No se presenta el tiempo del error como inferencia rápida.
+
+Con esa reparación, CPU4 sobre las dos transcripciones preocupantes originales produjo una respuesta válida en 14,779 s; la otra marcó preocupación pero devolvió una lista de soporte vacía en 11,042 s y fue rechazada. **No pasó paridad ni el tiempo requerido**. En la primera, las métricas oficiales fueron 506 tokens de entrada a 80,703 tokens/s, 30 de salida a 5,785 tokens/s y 6,443 s hasta el primer token. No se probó Whisper concurrente. El APK de producción permanece sin actualizar.
+
+La configuración real tenía `prefillPrefaceOnInit=false` y `enableResponseFormat=true`: el último booleano del constructor habilita formato, no preparación del prefijo. El siguiente experimento separa preparación de instrucciones estáticas, envío del contexto actual completo y cierre, con una conversación nueva por evaluación. Adelantar cómputo puede reducir espera visible, pero no elimina su coste ni acredita por sí solo una mejora de extremo a extremo.
+
+También se añadió un adaptador tipado en el módulo semántico: verifica ventana vigente y referencias, recupera soporte original grueso y solo publica un indicio, sin inventar roles ni finalidad. `INSUFFICIENT` con soporte vacío es incertidumbre válida; una preocupación sin soporte es inválida. Las pruebas específicas del adaptador y coordinador suman 20, sin fallos ni omisiones; el APK se construyó, pero ese módulo aún no está conectado a un modelo o avisos reales.
+
+Los modelos menores no sustituyen a Gemma4 solo por rapidez: Qwen1.7 v6 omitió cuatro de ocho positivos de alcance mixto; Qwen0.6 tuvo 19 de 20 respuestas sin soporte en el lote mínimo. Se conservan como resultados adversos, sin ampliar sus ensayos para presentar un ganador artificial.
 **No alcanza los 7–8 segundos aceptados**, incluso excluyendo inicialización. No se probó ejecución simultánea con Whisper ni latencia desde el habla hasta el aviso. El experimento no justifica desplegar este modelo y poner en riesgo captura o ASR. La comparación compacta con modelos menores continúa; el detector semántico de producción sigue pendiente.
 
 ## Evidencia y criterio de entrega
