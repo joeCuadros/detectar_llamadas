@@ -431,3 +431,26 @@ Las huellas protegidas de producción, modelos, configuración, grabaciones y ar
 Una revisión posterior, de solo lectura, encontró una hipótesis específica en el runtime usado: el decoder inicial conserva su generador de muestreo entre transcripciones, mientras los restantes se reinicializan; el camino de beam search consume ese generador incluso con temperatura cero. El comportamiento también está presente en la [fuente oficial de whisper.cpp v1.7.6](https://github.com/ggml-org/whisper.cpp/blob/v1.7.6/src/whisper.cpp). Limpiar contexto textual no equivale a recrear todo el motor. Esta evidencia de código **no prueba todavía** que el generador sea la causa del carácter cambiado.
 
 La siguiente comprobación recomendada, aún no ejecutada, es comparar un motor nuevo y uno reutilizado, con uno y ocho hilos, manteniendo audio, modelo y beam. Debe recoger las repeticiones completas sin ocultar diferencias ni modificar criterios. No se ha aplicado un cambio de reconocimiento a producción.
+
+### 2026-10-05 — Motor nuevo frente a reutilizado, con ocho y un hilo
+
+Se aisló Whisper: el paquete secundario de esta prueba no carga tokenizador, encoder, HF, ORT ni LiteRT. Se mantuvieron el mismo modelo base, mel neutral, bibliotecas nativas instaladas, beam de cinco y temperatura cero. La única matriz planificada fue motor nuevo/reutilizado × ocho/un hilo, tres transcripciones por condición, en orden fijo. Un motor nuevo se abre y cierra para cada trabajo; uno reutilizado conserva la instancia durante tres trabajos. Los archivos de los experimentos anteriores se conservaron.
+
+El control completó las **12 transcripciones y ocho aperturas/cierres**. A diferencia de los controles anteriores, este experimento descriptivo recoge todas las diferencias de texto; no se detiene ante la primera. Solo fallos de seguridad, ejecución o recursos lo interrumpen. Completar el control no significa aprobar precisión de ASR ni detección de fraude.
+
+| Condición | Mediana de inferencia | Repetibilidad del texto en las tres pruebas |
+|---|---:|---|
+| Motor nuevo, ocho hilos | 4,999 s | Tres textos idénticos |
+| Motor reutilizado, ocho hilos | 4,777 s | Primero y segundo iguales; tercero cambia un carácter |
+| Motor nuevo, un hilo | 8,644 s | Tres textos idénticos |
+| Motor reutilizado, un hilo | 8,692 s | Primero y segundo iguales; tercero cambia un carácter |
+
+El carácter cambiado y las dos variantes de salida coinciden con las observadas en los controles concurrente y secuencial anteriores. Reducir a un hilo no eliminó esa variación en el motor reutilizado. Recrear el motor sí evitó la variación en estas tres repeticiones por cantidad de hilos. Esto respalda una diferencia relacionada con la reutilización del estado, pero no aísla aún al generador de muestreo como causa: recrear una instancia también reinicia otras estructuras internas.
+
+Para ocho hilos y motor nuevo, el promedio observado de **apertura + inferencia + cierre fue 5,298 s por trabajo**. Esta cifra incluye los costes medidos de apertura/cierre, no es la mediana de inferencia ni un compromiso de demora en llamadas. El equivalente amortizado del motor reutilizado fue 4,767 s. El orden fijo, las cachés del proceso y tres muestras limitan la comparación de rendimiento.
+
+El máximo PSS muestreado cada 100 ms en toda la prueba fue **529.785 KiB, aproximadamente 517 MiB**, y el de memoria nativa asignada **764.808.736 bytes**. No se suma a mediciones previas ni se interpreta como pico físico real. El estado térmico del sistema observado permaneció en 0; no se midió temperatura en grados.
+
+Se verificó que las entradas y el modelo mantuvieran sus huellas antes y después; se cerraron los ocho motores, el trabajador y el muestreador. La app principal, modelos/configuración de producción, grabaciones y archivos secundarios anteriores permanecieron intactos. El teléfono terminó sin llamada ni captura activa. El control duró 83,877 s; los 142,618 s de la operación completa incluyen instalación y verificaciones y no son latencia por fragmento.
+
+**Siguiente paso recomendado:** probar una corrección de reinicialización del estado responsable sin recargar los pesos, comparándola con el comportamiento del motor nuevo. No se ha aplicado esa corrección ni cambiado el ASR de producción. Este control usa un solo audio neutral; no demuestra estabilidad en todas las llamadas ni exactitud lingüística.
