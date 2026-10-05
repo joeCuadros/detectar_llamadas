@@ -482,3 +482,26 @@ Conviene separar tres resultados:
 Las cuatro llamadas de contraste documentadas al inicio de este seguimiento no produjeron avisos, incluidos dos escenarios preocupantes; corresponden a aquella etapa y no constituyen una evaluación actual y general de todos los cambios posteriores. No se debe presentar una tasa de acierto ni afirmar detección fiable a partir de esos registros, de las pruebas sintéticas o de la similitud del encoder.
 
 **Próxima demostración razonable:** después de integrar e instalar la corrección ASR en la app principal, realizar llamadas consentidas y controladas de contraste, con referencia de lo realmente hablado, tiempos por fragmento y registro de avisos u omisiones. Puede presentarse como validación técnica de captura, transcripción y comportamiento experimental. Para presentarla como resultado de detección de fraude hacen falta además referencias humanas de solicitud/relato/consejo/negación, actor/destinatario/finalidad y una evaluación del clasificador, incluidos falsos positivos, omisiones y evolución del riesgo. Ni esa instalación ni esa validación de fraude se realizaron en esta etapa.
+
+### 2026-10-05 — Corrección integrada e instalada; llamadas de contraste pendientes
+
+Se integró el reinicio selectivo de muestreo en la compilación normal de Android mediante un guard persistente: acepta únicamente la fuente fijada original o la ya corregida, comprueba la huella exacta de la modificación y aplica el cambio una sola vez. No depende de modificar temporalmente una carpeta de compilación. Se conservan modelo base, beam, idioma y perfil de ocho hilos. La salida de fuente usa LF explícito para evitar cambios de bytes en Windows.
+
+Antes de instalar aprobaron **siete pruebas del guard y 24 pruebas unitarias específicas** de trabajador ASR, cancelación, perfil y continuidad de recepción. No se afirma ejecutar toda la suite. El APK firmado mantiene la identidad de aplicación y firma del instalado. El repositorio contenía otros cambios previos preservados: no se afirma que el APK completo difiera del anterior únicamente en la línea del RNG.
+
+La comprobación móvil aisló un único test neutral, sin incluir pruebas Kotlin históricas ni bibliotecas JNI duplicadas. La primera preparación del APK TEST fue rechazada al descubrir esas clases antiguas; no se ejecutó. La primera comprobación de despliegue se detuvo antes de instalar porque una carpeta legítimamente ausente del paquete TEST secundario se trataba como error. La corrección estrecha de ese lector de metadatos aprobó diez controles y no recompiló ni cambió APKs o modelos.
+
+Después se actualizó la app principal con conservación de datos y se comprobó su **biblioteca nativa real, modelo existente y perfil efectivo**, no una copia JNI del paquete secundario:
+- Un motor abierto una sola vez.
+- Tres transcripciones exactamente iguales a la referencia del motor nuevo.
+- Inferencias: **5,504 s / 4,623 s / 4,459 s**.
+- Sin recarga de pesos entre trabajos.
+- Cierre correcto del propietario, trabajador y muestreador.
+
+La comprobación global estricta conservó su resultado **RECHAZADO** porque cambió un archivo anterior: el marcador AndroidX de 24 bytes llamado profileInstalled. Se investigó por separado, sin repetir la inferencia ni alterar el recibo: es la [caché de verificación de perfil de AndroidX](https://github.com/androidx/androidx/blob/androidx-main/profileinstaller/profileinstaller/src/main/java/androidx/profileinstaller/ProfileVerifier.java), cuyo formato incluye la fecha de actualización del paquete. La lectura del marcador actual coincidió con la fecha de actualización instalada. Los bytes antiguos no se habían capturado, por lo que no se inventa una comparación de sus campos. Todos los demás archivos anteriores, incluidas grabaciones, modelo y configuración ASR, conservaron sus huellas. Esta excepción exacta se documentó en una adjudicación complementaria; no se relabeló el control global como aprobado.
+
+La corrección ya está en el APK principal comprobado. Se preparó una instantánea previa a la primera llamada: app y modelo verificados, teléfono sin llamada, servicio de captura inactivo y cero archivos parciales. No se inició captura ni llamada automáticamente.
+
+**Validación funcional real prevista:** llamada A de consejo/negación, seguida de llamada B con identidad bancaria simulada, urgencia y solicitud explícita de contraseña/código. Guiones, pausas y expectativas se congelaron antes de observar resultados. Ambos participantes deben consentir; no se usan secretos reales ni se realizan las acciones solicitadas. A y B permanecen pendientes hasta que el usuario haga las llamadas.
+
+Por llamada se recogerán continuidad del transporte, ASR y cobertura, decisiones y tarjetas experimentales, omisiones/falsas alertas del escenario y métricas de procesamiento disponibles. Los diarios registran decisiones calculadas, no necesariamente el instante en que se dibuja la tarjeta. La latencia exacta desde el final de una frase decisiva queda no disponible si no hay alineación temporal verificada; no se restan contadores de muestras de audio a timestamps. Dos casos controlados sirven como demostración funcional con resultados concretos, no como precisión general del clasificador de fraude.
