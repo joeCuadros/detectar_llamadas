@@ -76,7 +76,12 @@ class AudioForegroundService : Service() {
                         journal = com.app.dectectarllamadas.context.extractor.ContextExtractorJournal(java.io.File(filesDir,"diagnostics"))),
                     onSnapshot = { snapshot -> ownedSemanticShadow.offer(snapshot) })
                 asr = WhisperAsrWorker(filesDir,contextWorker)
-                thread(name = "SppReceiver") { receiverLoop(token, address) }
+                thread(name = "SppReceiver") {
+                    // The SPP reader must keep draining RFCOMM while Whisper saturates every core;
+                    // a starved reader stalls the ESP32 link and the gap is lost audio.
+                    runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
+                    receiverLoop(token, address)
+                }
             }
         }
         return START_STICKY

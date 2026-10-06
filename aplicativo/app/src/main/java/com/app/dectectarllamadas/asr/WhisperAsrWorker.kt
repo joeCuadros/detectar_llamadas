@@ -45,6 +45,8 @@ internal class WhisperAsrWorker(private val filesDir: File,
     private val contextWorker: ContextWorker? = null,
     private val recognizerFactory: ((File) -> FeatureRecognizer)? = null) {
     companion object {
+        /** Lower than default (0), above THREAD_PRIORITY_BACKGROUND (10). */
+        private const val INFERENCE_NICE = 5
         private val publishedStatus = MutableStateFlow(WhisperAsrStatus())
         val statusUpdates: StateFlow<WhisperAsrStatus> = publishedStatus.asStateFlow()
         val status: WhisperAsrStatus get() = publishedStatus.value
@@ -189,6 +191,9 @@ internal class WhisperAsrWorker(private val filesDir: File,
         publish("Whisper detenido",false)
     }
     private fun run() {
+        // Native inference threads inherit this nice value: transcription yields to the Bluetooth reader.
+        // Stays above THREAD_PRIORITY_BACKGROUND so the scheduler does not confine it to little cores.
+        runCatching { android.os.Process.setThreadPriority(INFERENCE_NICE) }
         var recognizer: FeatureRecognizer? = null
         try {
             val requested = WhisperRuntimeProfile.load(filesDir)
