@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Public synthetic observable call facts v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "group", "call_group", "family", "split", "text", "language", "source", "provenance", "labels", "reference_evidence", "fraud_truth"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "id": {"type": "string", "minLength": 1},
+    "group": {"type": "string", "minLength": 1},
+    "call_group": {"type": "string", "minLength": 1},
+    "family": {"type": "string", "minLength": 1},
+    "split": {"enum": ["train", "dev", "test"]},
+    "text": {"type": "string", "minLength": 1},
+    "language": {"const": "es"},
+    "fraud_truth": {"type": "null"},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "variant", "revision_of"],
+      "properties": {
+        "kind": {"enum": ["public_synthetic_text", "synthetic_asr_perturbation"]},
+        "variant": {"enum": ["complete", "hard_negative", "prefix", "perturbation"]},
+        "revision_of": {"type": ["string", "null"]}
+      }
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["origin", "author", "review_status", "real_call", "purpose"],
+      "properties": {
+        "origin": {"const": "synthetic_authored"},
+        "author": {"const": "project_assistant"},
+        "review_status": {"const": "not_independently_human_reviewed"},
+        "real_call": {"const": false},
+        "purpose": {"const": "pilot_development_not_real_world_accuracy"}
+      }
+    },
+    "labels": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
+    "reference_evidence": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["label", "start", "end", "text", "actor", "modality", "object", "purpose"],
+      "properties": {
+        "label": {"$ref": "#/$defs/label"},
+        "start": {"type": "integer", "minimum": 0},
+        "end": {"type": "integer", "minimum": 1},
+        "text": {"type": "string", "minLength": 1},
+        "actor": {"enum": ["ADDRESSEE", "SPEAKER", "THIRD_PARTY", "UNKNOWN"]},
+        "modality": {"enum": ["DIRECT", "NEGATED", "ADVICE", "REPORTED", "HYPOTHETICAL", "AMBIGUOUS"]},
+        "object": {"enum": ["credential", "code", "money", "remote_access", "identity", "pressure", "secrecy", "none"]},
+        "purpose": {"enum": ["authentication", "reference", "postal", "agreed_payment", "support", "unverified", "unknown", "none"]}
+      }
+    }}
+  },
+  "$defs": {"label": {"enum": ["REQUEST_CREDENTIAL", "REQUEST_CODE", "REQUEST_MONEY", "REQUEST_REMOTE_ACCESS", "SENSITIVE_MENTION", "AUTHORITY", "PRESSURE", "SECRECY", "ADVICE", "NEGATED_REQUEST", "REPORTED_REQUEST", "ACTION_UNRESOLVED"]}}
+}

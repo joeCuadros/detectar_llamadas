@@ -1,0 +1,8 @@
+# Exact tested research environment; install only in the private pilot venv.
+setfit==1.2.0
+datasets==5.0.1
+accelerate==1.15.0
+sentence-transformers==5.6.0
+transformers==5.12.1
+scikit-learn==1.9.0
+torch==2.12.1
