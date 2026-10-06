@@ -22,3 +22,10 @@ aplicativo/dist/
 aplicativo/.dart_tool/
 aplicativo/.gradle/
 aplicativo/.env
+# Local tooling and generated artifacts
+.atl/
+.codegraph/
+__pycache__/
+aplicativo/*.log
+aplicativo/semanticbridge/build/
+aplicativo/aplicativo/
