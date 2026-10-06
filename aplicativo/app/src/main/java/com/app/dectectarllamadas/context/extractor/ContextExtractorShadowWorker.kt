@@ -3,6 +3,7 @@ package com.app.dectectarllamadas.context.extractor
 import com.app.dectectarllamadas.context.ContextSnapshot
 import com.app.dectectarllamadas.context.fraud.CallRiskAccumulator
 import com.app.dectectarllamadas.context.fraud.ContextualFraudWarning
+import com.app.dectectarllamadas.context.fraud.FraudTrafficLight
 import java.util.ArrayDeque
 import java.util.Collections
 import kotlin.concurrent.thread
@@ -45,7 +46,8 @@ internal class ContextExtractorShadowWorker(private val capacity: Int=8,
                 } ?: baseResult
                 val elapsed=System.nanoTime()-begin
                 val accepted=ContextExtractorPublishedState.publish(owner,ExtractorPublication(
-                    pending.sequence,result,summary(result),elapsed,drops))
+                    pending.sequence,result,summary(result),elapsed,drops,
+                    fraud?.let { FraudTrafficLight.of(it) } ?: FraudTrafficLight.GREEN))
                 journal?.offer(ContextExtractorJournalRecord(pending.sequence,pending.snapshot.generation,
                     pending.enqueueNs,System.nanoTime(),elapsed,result.state,result.incomplete,
                     pending.snapshot.resultsComplete && !pending.degraded && !pending.snapshot.closed,

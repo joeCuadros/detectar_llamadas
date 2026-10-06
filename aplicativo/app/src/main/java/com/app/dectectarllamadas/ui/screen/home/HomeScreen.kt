@@ -91,6 +91,8 @@ fun HomeScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(12.dp))
+        FraudTrafficLightCard(state.fraudLight)
         if (state.hasBehaviorConcern) {
             Spacer(modifier = Modifier.height(12.dp))
             BehaviorConcernCard(state.behaviorWarnings)
@@ -211,6 +213,32 @@ fun HomeScreen(
 }
 
 /** In-app precaution only. All content is replaced from the latest typed publication. */
+@Composable
+internal fun FraudTrafficLightCard(light: HomeFraudLight) {
+    val (title, detail) = when (light) {
+        HomeFraudLight.GREEN -> "Sin indicios de fraude" to "No se detectan señales de riesgo en lo transcrito hasta ahora."
+        HomeFraudLight.YELLOW -> "Posible fraude" to "La conversación se parece a un intento de fraude. No compartas datos y verifica por un canal oficial."
+        HomeFraudLight.RED -> "Alto riesgo de fraude" to "Patrón completo de fraude. Cuelga y llama tú al número oficial; no entregues claves, códigos ni dinero."
+    }
+    val lampColors = listOf(Color(0xFF2E7D32), Color(0xFFF9A825), Color(0xFFC62828))
+    val active = light.ordinal
+    Card(modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Semáforo de fraude: $title" }) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                lampColors.forEachIndexed { index, color ->
+                    Box(modifier = Modifier.size(18.dp).clip(RoundedCornerShape(50))
+                        .background(if (index == active) color else color.copy(alpha = 0.18f)))
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(title, fontWeight = FontWeight.Bold, color = lampColors[active])
+                Text(detail, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun BehaviorConcernCard(warnings: List<HomeBehaviorWarning>) {
     if(warnings.isEmpty()) return

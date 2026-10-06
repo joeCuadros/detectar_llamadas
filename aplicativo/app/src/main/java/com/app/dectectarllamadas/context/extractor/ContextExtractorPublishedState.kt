@@ -6,7 +6,9 @@ import kotlinx.coroutines.flow.asStateFlow
 internal data class ExtractorPublication(val sequence: Long = 0,
     val evaluation: ScopedEvaluation = ScopedEvaluation(ScopedDecisionState.INSUFFICIENT, emptyList(),true,emptyList()),
     val summary: String = "Información insuficiente · pendiente de transcripción",
-    val computeNs: Long = 0, val queueDrops: Long = 0)
+    val computeNs: Long = 0, val queueDrops: Long = 0,
+    val trafficLight: com.app.dectectarllamadas.context.fraud.FraudTrafficLight =
+        com.app.dectectarllamadas.context.fraud.FraudTrafficLight.GREEN)
 
 /** Independent owner and latest-request guard. Never publishes the baseline detector. */
 internal object ContextExtractorPublishedState {

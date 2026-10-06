@@ -64,7 +64,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 val warnings=publication.evaluation.behaviorWarnings.map {
                     HomeBehaviorWarning(it.heading,it.detail,it.revisable)
                 }
-                _state.update { it.withExtractorObservations(publication.summary,warnings) }
+                _state.update { it.withExtractorObservations(publication.summary,warnings,
+                    HomeFraudLight.from(publication.trafficLight)) }
             }
         }
         viewModelScope.launch {
