@@ -184,6 +184,22 @@ internal class WhisperAsrWorker(private val filesDir: File,
             }
         }
     }
+    /** Waits until queued/in-flight windows are transcribed and saved, then closes.
+     * Returns false when [timeoutMs] elapsed first; the worker is closed either way. */
+    fun closeAfterDrain(timeoutMs: Long): Boolean {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        fun busy() = inFlight || pending != null || deferredFinal != null || savePending != null
+        val drained = synchronized(lock) {
+            while (!stopped && busy()) {
+                val left = (deadline - System.nanoTime()) / 1_000_000
+                if (left <= 0) break
+                lock.wait(minOf(left, 200))
+            }
+            !busy()
+        }
+        close()
+        return drained
+    }
     fun close() = synchronized(lock) {
         if (stopped) return@synchronized
         cancelActive(all=true)

@@ -36,10 +36,16 @@ class AudioForegroundService : Service() {
         const val SELECTED = "selected_device"
         private const val TAG = "SPP_AUDIO"
         private val SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        private const val RECEIVER_JOIN_MS = 5_000L
+        /** Upper bound for finishing queued finals (a 30 s window takes ~5-17 s on device). */
+        private const val DRAIN_TIMEOUT_MS = 60_000L
     }
     private val lifecycleLock = Any()
     private val ownership = ReceiverOwnership()
     @Volatile private var listening = false
+    /** Stop requested: the receiver still forwards its final window so recorded audio is transcribed. */
+    @Volatile private var draining = false
+    private var receiverThread: Thread? = null
     private var socket: BluetoothSocket? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var asr: WhisperAsrWorker? = null
@@ -48,7 +54,7 @@ class AudioForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopAudio(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+            stopGracefully()
             return START_NOT_STICKY
         }
         if (ContextCompat.checkSelfPermission(this, BluetoothAccess.requiredPermission(Build.VERSION.SDK_INT)) != PackageManager.PERMISSION_GRANTED) {
@@ -76,7 +82,7 @@ class AudioForegroundService : Service() {
                         journal = com.app.dectectarllamadas.context.extractor.ContextExtractorJournal(java.io.File(filesDir,"diagnostics"))),
                     onSnapshot = { snapshot -> ownedSemanticShadow.offer(snapshot) })
                 asr = WhisperAsrWorker(filesDir,contextWorker)
-                thread(name = "SppReceiver") {
+                receiverThread = thread(name = "SppReceiver") {
                     // The SPP reader must keep draining RFCOMM while Whisper saturates every core;
                     // a starved reader stalls the ESP32 link and the gap is lost audio.
                     runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
@@ -126,7 +132,7 @@ class AudioForegroundService : Service() {
                         boot=event.session.boot,session=event.session.session))
                 else -> Unit
             }
-            if (running(token)) asr?.accept(event)
+            if (running(token) || (draining && ownership.owns(token))) asr?.accept(event)
         }
         record("receiver_started")
         try {
@@ -274,7 +280,30 @@ class AudioForegroundService : Service() {
             lifecycle.close()
         }
     }
+    /** Stop capture but finish transcribing what was already recorded before releasing resources. */
+    private fun stopGracefully() {
+        val (receiver, worker) = synchronized(lifecycleLock) {
+            if (!listening || draining) {
+                if (!listening && !draining) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+                return
+            }
+            draining = true; listening = false
+            statusMessage = "Finalizando transcripción de lo grabado"
+            try { socket?.close() } catch (_: Exception) {}
+            receiverThread to asr
+        }
+        thread(name = "CaptureDrain") {
+            try {
+                receiver?.join(RECEIVER_JOIN_MS)
+                worker?.closeAfterDrain(DRAIN_TIMEOUT_MS)
+            } finally {
+                stopAudio()
+                stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+            }
+        }
+    }
     private fun stopAudio() = synchronized(lifecycleLock) {
+        draining = false; receiverThread = null
         ownership.invalidate(); listening = false; isServiceRunning = false
         asr?.close(); asr = null
         contextWorker?.close(); contextWorker = null
