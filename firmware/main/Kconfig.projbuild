@@ -1,0 +1,46 @@
+menu "Audio diagnostics"
+    config AUDIO_USB_REFERENCE
+        bool "Local bounded120s raw PCM reference tee on UART921600"
+        depends on AUDIO_WHISPER_FEATURES
+        default n
+        help
+            Local sensitive audio on USB only, copied nonblocking before frontend.
+            Requires console baud921600. Not normal production behavior.
+    config AUDIO_TRANSPORT_SPP
+        bool "Send call PCM over Bluetooth SPP (Wi-Fi never initialized)"
+        depends on BT_SPP_ENABLED
+        default y
+    config AUDIO_DSP_STAGE1
+        bool "Bounded stage1 log-mel/MFCC diagnostic consumer (PCM unchanged)"
+        depends on !AUDIO_WHISPER_FEATURES
+        default y
+        help
+            Core1 low-priority independent copied queue, boot numerical selftest.
+            DSP failure disables this consumer only; no acoustic features on wire.
+    config AUDIO_WHISPER_FEATURES
+        bool "Whisper MEL1 frontend and compact feature stream instead of PCM1"
+        depends on AUDIO_TRANSPORT_SPP && !AUDIO_DIAGNOSTIC_BT_ONLY
+        default n
+        help
+            FFT400 via Bluestein1024, Slaney80 and lossless Rice over quantized
+            logmel. One low-priority raw consumer, separate bounded wire queue.
+            No PCM waveform is sent in this mode; mobile external-mel ASR needed.
+    config AUDIO_DIAGNOSTIC_BT_ONLY
+        bool "Bluetooth-only RF diagnostic (no Wi-Fi / no app recording)"
+        default n
+        help
+            Temporary controlled test: never initialize the Wi-Fi driver.
+            HFP PCM and SCO status counters continue over the USB serial log,
+            but no audio reaches the mobile app. Restore normal firmware after
+            the diagnostic call. Keep this disabled for normal recordings.
+    config AUDIO_VAD_SHADOW
+        bool "Experimental VAD1 IMA8k side channel alongside untouched MEL1"
+        depends on AUDIO_WHISPER_FEATURES
+        default n
+        help
+            Nonblocking copied PCM solely for mobile Silero VAD. Lossy ADPCM
+            never enters ASR feature extraction. Additional bounded queues and
+            RFCOMM bandwidth; packet gaps are UNKNOWN, never silence. Shadow
+            evidence only: does not discard audio/features or change call links.
+
+endmenu
