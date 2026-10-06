@@ -1,6 +1,8 @@
 package com.app.dectectarllamadas.context.extractor
 
 import com.app.dectectarllamadas.context.ContextSnapshot
+import com.app.dectectarllamadas.context.fraud.CallRiskAccumulator
+import com.app.dectectarllamadas.context.fraud.ContextualFraudWarning
 import java.util.ArrayDeque
 import java.util.Collections
 import kotlin.concurrent.thread
@@ -19,6 +21,8 @@ internal class ContextExtractorShadowWorker(private val capacity: Int=8,
     private var session: com.app.dectectarllamadas.asr.MelSession?=null
     private var retired=mutableSetOf<com.app.dectectarllamadas.asr.MelSession>()
     private var coverageLost=false
+    /** Touched only by the worker thread. */
+    private val fraudAccumulator=CallRiskAccumulator()
     @Volatile var drops=0L; private set
     @Volatile var errors=0L; private set
     init { require(capacity>0); ContextExtractorPublishedState.claim(owner) }
@@ -30,17 +34,22 @@ internal class ContextExtractorShadowWorker(private val capacity: Int=8,
                     if(stopped) null else queue.removeFirst()
                 } ?: break
                 val begin=System.nanoTime()
-                val result=try {
+                val baseResult=try {
                     val evaluated=evaluate(pending.snapshot)
                     if(pending.degraded || pending.snapshot.closed) insufficient() else freeze(evaluated)
                 } catch(_: Exception) { errors++; insufficient() }
+                // Call-level contextual fraud evidence: independent of the rule baseline and of its failures.
+                val fraud=try { fraudAccumulator.update(pending.snapshot) } catch(_: Exception) { null }
+                val result=fraud?.let { ContextualFraudWarning.from(it) }?.let { warning ->
+                    baseResult.copy(behaviorWarnings=Collections.unmodifiableList((listOf(warning)+baseResult.behaviorWarnings).take(64)))
+                } ?: baseResult
                 val elapsed=System.nanoTime()-begin
                 val accepted=ContextExtractorPublishedState.publish(owner,ExtractorPublication(
                     pending.sequence,result,summary(result),elapsed,drops))
                 journal?.offer(ContextExtractorJournalRecord(pending.sequence,pending.snapshot.generation,
                     pending.enqueueNs,System.nanoTime(),elapsed,result.state,result.incomplete,
                     pending.snapshot.resultsComplete && !pending.degraded && !pending.snapshot.closed,
-                    pending.snapshot.pendingProvisional,accepted,drops,errors,result.decisions,result.behaviorWarnings,result.behaviorWarningsOverflow))
+                    pending.snapshot.pendingProvisional,accepted,drops,errors,result.decisions,result.behaviorWarnings,result.behaviorWarningsOverflow,fraud))
             }
         } finally { journal?.close() }
     }

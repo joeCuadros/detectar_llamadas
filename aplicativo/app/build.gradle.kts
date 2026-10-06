@@ -38,6 +38,12 @@ android {
     buildFeatures {
         compose = true
     }
+    // Forwards -Pfraud.corpus=<path> to FraudPatternEvaluationTest (default: bundled dev corpus).
+    testOptions {
+        unitTests.all { test ->
+            (project.findProperty("fraud.corpus") as String?)?.let { test.systemProperty("fraud.corpus", it) }
+        }
+    }
     sourceSets.getByName("main").assets.srcDir("src/main/cpp/licenses")
     // GGML discovers CPU modules next to the extracted JNI library, not inside APK ZIPs.
     packaging { jniLibs { useLegacyPackaging = true } }

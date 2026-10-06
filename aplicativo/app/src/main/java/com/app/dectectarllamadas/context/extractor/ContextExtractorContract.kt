@@ -40,8 +40,8 @@ internal data class ScopedSupport(val sourceStart: Long, val sourceEnd: Long,
     val provisional: Boolean, val span: Utf16Span)
 internal data class ScopedDecision(val state: ScopedDecisionState,
     val fact: ExtractedClauseFact, val supports: List<ScopedSupport>, val reason: String)
-internal enum class BehaviorWarningKind { COERCIVE_REQUEST, SENSITIVE_DISCLOSURE, PAYMENT_PRESSURE, REMOTE_CONTROL_PRESSURE, POSSIBLE_CONTEXTUAL_REQUEST }
-internal enum class BehaviorEvidenceKind { REQUEST_VERB, REQUESTER, ACTOR, OBJECT, DEADLINE, ADVERSE_CONSEQUENCE, PRESSURE, EXTERNAL_CHANNEL, DECLARED_PURPOSE, DIRECTIONAL_UNRESOLVED_CUE, CONTEXT_PRESSURE, CLAIMED_IDENTITY }
+internal enum class BehaviorWarningKind { COERCIVE_REQUEST, SENSITIVE_DISCLOSURE, PAYMENT_PRESSURE, REMOTE_CONTROL_PRESSURE, POSSIBLE_CONTEXTUAL_REQUEST, CONTEXTUAL_FRAUD_PATTERN }
+internal enum class BehaviorEvidenceKind { REQUEST_VERB, REQUESTER, ACTOR, OBJECT, DEADLINE, ADVERSE_CONSEQUENCE, PRESSURE, EXTERNAL_CHANNEL, DECLARED_PURPOSE, DIRECTIONAL_UNRESOLVED_CUE, CONTEXT_PRESSURE, CLAIMED_IDENTITY, MONEY_MOVEMENT, REMOTE_ACCESS, FAMILY_EMERGENCY }
 internal data class BehaviorEvidence(val kind:BehaviorEvidenceKind,val support:ScopedSupport)
 /** Observable conduct, not a fraud classification, probability or automatic block. */
 internal data class ScopedBehaviorWarning(val kind:BehaviorWarningKind,val heading:String,val detail:String,

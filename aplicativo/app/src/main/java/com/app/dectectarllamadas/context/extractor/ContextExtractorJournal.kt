@@ -13,7 +13,8 @@ internal data class ContextExtractorJournalRecord(val sequence: Long,val generat
     val enqueueNs: Long,val processedNs: Long,val computeNs: Long,val state: ScopedDecisionState,
     val incomplete: Boolean,val resultsComplete: Boolean,val provisional: Boolean,
     val ownerAccepted: Boolean,val queueDrops: Long,val workerErrors: Long,val decisions: List<ScopedDecision>,
-    val behaviorWarnings:List<ScopedBehaviorWarning> = emptyList(),val behaviorWarningsOverflow:Boolean=false)
+    val behaviorWarnings:List<ScopedBehaviorWarning> = emptyList(),val behaviorWarningsOverflow:Boolean=false,
+    val fraud: com.app.dectectarllamadas.context.fraud.CallRiskAssessment? = null)
 
 /** No raw ASR, identity, purpose, scope keys, reasons, phone or session IDs serialized. */
 internal class ContextExtractorJournal(private val directory: File,private val capacity: Int=128,
@@ -62,7 +63,15 @@ internal class ContextExtractorJournal(private val directory: File,private val c
                 }
                 "{\"kind\":\"${warning.kind}\",\"revisable\":${warning.revisable},\"action\":\"${warning.action}\",\"object\":\"${warning.objectType}\",\"evidence_count\":${warning.evidence.size},\"serialized_evidence_count\":${minOf(16,warning.evidence.size)},\"evidence\":$evidence}"
             }
-            return "{\"version\":1,\"scope\":\"stateflow_publication_not_rendered\",\"baseline\":\"SPANISH_RULE_GRAMMAR_V1\",\"sequence\":${r.sequence},\"generation\":${r.generation},\"enqueue_ns\":${r.enqueueNs},\"processed_ns\":${r.processedNs},\"compute_ns\":${r.computeNs},\"state\":\"${r.state}\",\"incomplete\":${r.incomplete},\"results_complete\":${r.resultsComplete},\"provisional\":${r.provisional},\"owner_accepted\":${r.ownerAccepted},\"queue_drops\":${r.queueDrops},\"worker_errors\":${r.workerErrors},\"decision_count\":${r.decisions.size},\"serialized_decision_count\":${minOf(64,r.decisions.size)},\"behavior_warning_count\":${r.behaviorWarnings.size},\"behavior_warning_overflow\":${r.behaviorWarningsOverflow},\"behavior_warnings\":$warnings,\"automatic_alert\":false,\"identity_verified\":false,\"decisions\":$decisions}"
+            val fraud=r.fraud?.let { f ->
+                // Contextual fraud accumulator: level, patterns, concepts and offsets only; never raw text.
+                val patterns=f.patterns.joinToString(",","[","]") { "{\"pattern\":\"${it.pattern}\",\"level\":\"${it.level}\"}" }
+                val evidence=f.evidence.take(32).joinToString(",","[","]") {
+                    "{\"concept\":\"${it.concept}\",\"audio_source_start\":${it.fragmentOffset},\"audio_source_end\":${it.fragmentEnd},\"char_start_utf16\":${it.span.start},\"char_end_utf16\":${it.span.end},\"provisional\":${it.provisional}}"
+                }
+                ",\"fraud_level\":\"${f.level}\",\"fraud_score\":${"%.3f".format(java.util.Locale.ROOT,f.score)},\"fraud_coverage_incomplete\":${f.coverageIncomplete},\"fraud_patterns\":$patterns,\"fraud_evidence\":$evidence"
+            } ?: ""
+            return "{\"version\":1,\"scope\":\"stateflow_publication_not_rendered\",\"baseline\":\"SPANISH_RULE_GRAMMAR_V1\",\"sequence\":${r.sequence},\"generation\":${r.generation},\"enqueue_ns\":${r.enqueueNs},\"processed_ns\":${r.processedNs},\"compute_ns\":${r.computeNs},\"state\":\"${r.state}\",\"incomplete\":${r.incomplete},\"results_complete\":${r.resultsComplete},\"provisional\":${r.provisional},\"owner_accepted\":${r.ownerAccepted},\"queue_drops\":${r.queueDrops},\"worker_errors\":${r.workerErrors},\"decision_count\":${r.decisions.size},\"serialized_decision_count\":${minOf(64,r.decisions.size)},\"behavior_warning_count\":${r.behaviorWarnings.size},\"behavior_warning_overflow\":${r.behaviorWarningsOverflow},\"behavior_warnings\":$warnings$fraud,\"automatic_alert\":false,\"identity_verified\":false,\"decisions\":$decisions}"
         }
     }
 }
