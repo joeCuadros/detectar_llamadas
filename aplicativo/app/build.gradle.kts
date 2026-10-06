@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.app.dectectarllamadas"
     compileSdk = 37
+    ndkVersion = "27.1.12297006"
 
     defaultConfig {
         applicationId = "com.app.dectectarllamadas"
@@ -15,6 +16,10 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild {
+            cmake { arguments += listOf("-DANDROID_STL=c++_shared") }
+        }
     }
 
     buildTypes {
@@ -33,9 +38,21 @@ android {
     buildFeatures {
         compose = true
     }
+    sourceSets.getByName("main").assets.srcDir("src/main/cpp/licenses")
+    // GGML discovers CPU modules next to the extracted JNI library, not inside APK ZIPs.
+    packaging { jniLibs { useLegacyPackaging = true } }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 }
 
 dependencies {
+    implementation(project(":semanticbridge"))
+    runtimeOnly("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.0")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

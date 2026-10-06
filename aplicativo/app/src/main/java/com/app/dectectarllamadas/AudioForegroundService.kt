@@ -1,311 +1,284 @@
 package com.app.dectectarllamadas
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothSocket
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import java.io.BufferedOutputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetSocketAddress
-import java.net.SocketTimeoutException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import java.io.IOException
+import java.util.UUID
 import kotlin.concurrent.thread
-import kotlin.math.abs
+import com.app.dectectarllamadas.asr.MelSessionAssembler
+import com.app.dectectarllamadas.asr.WhisperAsrWorker
+import com.app.dectectarllamadas.context.ContextWorker
 
-private fun read16(b: ByteArray, i: Int): Int =
-    ((b[i + 1].toInt() shl 8) or (b[i].toInt() and 0xFF)).toShort().toInt()
-
-private fun peakOf(b: ByteArray): Int {
-    var p = 0
-    var i = 0
-    while (i + 1 < b.size) {
-        val a = abs(read16(b, i))
-        if (a > p) p = a
-        i += 2
-    }
-    return p
-}
-
+/** One recorder and one RFCOMM socket per generation; stop closes only owned resources. */
 class AudioForegroundService : Service() {
-
     companion object {
-        @Volatile
-        var isServiceRunning = false
-
+        @Volatile var isServiceRunning = false
+        @Volatile var statusMessage = "Listo para Bluetooth SPP"
         const val ACTION_START = "START"
         const val ACTION_STOP = "STOP"
-
-        private const val TAG = "UDP_AUDIO"
-        private const val PORT = 5005
-        private const val SAMPLE_RATE = 8000                         // 8 kHz, 16 bit, mono
-        private const val BYTES_PER_MS = SAMPLE_RATE * 2 / 1000      // 16 bytes por ms
-        private const val PREBUFFER_MS = 250                         // acumular antes de sonar
-        private const val TRACK_BUFFER_MS = 600                      // buffer del AudioTrack
-        private const val LIVE_MONITOR = true                        // false = solo guardar
-
-        // --- Deteccion de senal ---
-        private const val SIGNAL_PEAK = 400                          // amplitud minima = voz
-        private const val CLOSE_AFTER_SILENCE_MS = 3000L             // silencio que cierra el archivo
-        private const val NO_PACKET_CLOSE_MS = 1500L                 // sin paquetes UDP = cerrar
-        private const val PREROLL_MS = 300                           // audio previo a la voz
-        private const val MIN_FILE_BYTES = 8000L                     // menos de 0.5 s se descarta
+        const val EXTRA_DEVICE = "device_address"
+        const val PREFS = "audio_bluetooth"
+        const val SELECTED = "selected_device"
+        private const val TAG = "SPP_AUDIO"
+        private val SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
     }
-
-    @Volatile private var isListening = false
-    @Volatile private var socket: DatagramSocket? = null
+    private val lifecycleLock = Any()
+    private val ownership = ReceiverOwnership()
+    @Volatile private var listening = false
+    private var socket: BluetoothSocket? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private val playQueue = LinkedBlockingQueue<ByteArray>(200)
+    private var asr: WhisperAsrWorker? = null
+    private var contextWorker: ContextWorker? = null
+    private var semanticShadow: com.app.dectectarllamadas.context.semantic.LocalSemanticShadowWorker? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopAudio()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopAudio(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
             return START_NOT_STICKY
         }
-
-        createNotificationChannel()
-        val notification = NotificationCompat.Builder(this, "audio_channel")
-            .setContentTitle("Escuchando ESP32")
-            .setContentText("Guardando audio UDP (puerto $PORT)")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
-
-        startForeground(1, notification)
-        startAudio()
+        if (ContextCompat.checkSelfPermission(this, BluetoothAccess.requiredPermission(Build.VERSION.SDK_INT)) != PackageManager.PERMISSION_GRANTED) {
+            statusMessage = "Concede permiso de dispositivos cercanos para Bluetooth"
+            stopSelf(); return START_NOT_STICKY
+        }
+        val address = intent?.getStringExtra(EXTRA_DEVICE)
+            ?: getSharedPreferences(PREFS, MODE_PRIVATE).getString(SELECTED, null)
+        if (address == null) { statusMessage = "Selecciona un ESP32 emparejado"; stopSelf(); return START_NOT_STICKY }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel("audio_spp", "Audio Bluetooth", NotificationManager.IMPORTANCE_LOW))
+        ServiceCompat.startForeground(this, 1, notification("Conectando Bluetooth SPP"),
+            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0)
+        synchronized(lifecycleLock) {
+            if (!listening) {
+                listening = true; isServiceRunning = true
+                wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "detectarllamadas:spp").apply { acquire() }
+                val token = ownership.start()
+                val ownedSemanticShadow = com.app.dectectarllamadas.context.semantic.LocalSemanticShadowWorker(applicationContext)
+                semanticShadow = ownedSemanticShadow
+                contextWorker = ContextWorker(
+                    decisionWriter = com.app.dectectarllamadas.context.ContextDecisionWriter(directory = java.io.File(filesDir,"diagnostics")),
+                    shadowWorker = com.app.dectectarllamadas.context.extractor.ContextExtractorShadowWorker(
+                        journal = com.app.dectectarllamadas.context.extractor.ContextExtractorJournal(java.io.File(filesDir,"diagnostics"))),
+                    onSnapshot = { snapshot -> ownedSemanticShadow.offer(snapshot) })
+                asr = WhisperAsrWorker(filesDir,contextWorker)
+                thread(name = "SppReceiver") { receiverLoop(token, address) }
+            }
+        }
         return START_STICKY
     }
-
-    private fun startAudio() {
-        if (isListening) return
-        isListening = true
-        isServiceRunning = true
-
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "detectarllamadas:udp")
-            .apply { acquire() }
-
-        playQueue.clear()
-        thread(name = "UdpReceiver") { receiverLoop() }
-        if (LIVE_MONITOR) thread(name = "AudioPlayer") { playerLoop() }
+    private fun notification(text: String) = NotificationCompat.Builder(this, "audio_spp")
+        .setContentTitle("Audio ESP32 por Bluetooth").setContentText(text)
+        .setSmallIcon(android.R.drawable.ic_media_play).setPriority(NotificationCompat.PRIORITY_LOW).build()
+    private fun status(token: Long, text: String) = synchronized(lifecycleLock) {
+        if (ownership.owns(token) && listening && statusMessage != text) {
+            statusMessage = text
+            getSystemService(NotificationManager::class.java).notify(1, notification(text))
+        }
     }
+    private fun running(token: Long) = listening && ownership.owns(token)
 
-    private fun receiverLoop() {
-        var fos: FileOutputStream? = null
-        var out: BufferedOutputStream? = null
-        var file: File? = null
-        var written = 0L
-        var lastSignalPos = 0L
-        var silentBytes = 0L
-        var lastPacketAt = 0L
-        val preroll = ArrayDeque<ByteArray>()
-        var prerollBytes = 0
-
-        fun openFile() {
-            val f = newRecordingFile()
-            val stream = FileOutputStream(f)
-            file = f
-            fos = stream
-            out = BufferedOutputStream(stream, 16 * 1024)
-            written = 0; lastSignalPos = 0; silentBytes = 0
-            Log.i(TAG, "Voz detectada, nueva grabacion: ${f.name}")
+    private fun receiverLoop(token: Long, address: String) {
+        var backoff = 1000L
+        var epoch=0L
+        var lastBoot:Long?=null
+        var lastSession:Long?=null
+        var lastSourceOffset:Long?=null
+        var expectedSourceOffset:Long?=null
+        val lifecycle=ReceiverLifecycleWriter(java.io.File(filesDir,"diagnostics"))
+        fun record(event:String,reason:String?=null) {
+            lifecycle.offer(ReceiverLifecycleRecord(event,SystemClock.elapsedRealtime(),token,epoch,reason,
+                boot=lastBoot,session=lastSession,offset=lastSourceOffset,endOffset=expectedSourceOffset))
         }
-
-        fun writeData(data: ByteArray) {
-            out?.write(data, 0, data.size)
-            written += data.size
-            if (LIVE_MONITOR) playQueue.offer(data)
-        }
-
-        fun closeFile() {
-            val f = file ?: return
-            try {
-                out?.flush()
-                if (lastSignalPos in 1 until written) fos?.channel?.truncate(lastSignalPos)
-            } catch (ignored: Exception) {}
-            try { out?.close() } catch (ignored: Exception) {}
-            val seconds = f.length() / (BYTES_PER_MS * 1000.0)
-            if (f.length() < MIN_FILE_BYTES) {
-                f.delete()
-            } else {
-                Log.i(TAG, "Archivo cerrado: ${f.name} (%.1f s)".format(seconds))
+        // Preserve source identity and retired/duplicate guards across sockets.
+        // Reconnecting transport is not a new call and must not reset transcript.
+        val melAssembler = MelSessionAssembler { event ->
+            when(event) {
+                is com.app.dectectarllamadas.asr.MelEvent.Started -> lifecycle.offer(
+                    ReceiverLifecycleRecord("mel_started",SystemClock.elapsedRealtime(),token,epoch,
+                        boot=event.session.boot,session=event.session.session))
+                is com.app.dectectarllamadas.asr.MelEvent.Incomplete -> lifecycle.offer(
+                    ReceiverLifecycleRecord("mel_incomplete",SystemClock.elapsedRealtime(),token,epoch,
+                        boot=event.session.boot,session=event.session.session,
+                        offset=event.offset,endOffset=event.endOffset))
+                is com.app.dectectarllamadas.asr.MelEvent.Ended -> lifecycle.offer(
+                    ReceiverLifecycleRecord("mel_ended",SystemClock.elapsedRealtime(),token,epoch,
+                        reason=if(event.incomplete)"incomplete" else "complete",
+                        boot=event.session.boot,session=event.session.session))
+                else -> Unit
             }
-            out = null; fos = null; file = null
+            if (running(token)) asr?.accept(event)
         }
-
+        record("receiver_started")
         try {
-            val s = DatagramSocket(null)
-            s.reuseAddress = true
-            s.soTimeout = 500
-            s.bind(InetSocketAddress(PORT))
-            socket = s
-
-            val buf = ByteArray(2048)
-            val packet = DatagramPacket(buf, buf.size)
-            Log.i(TAG, "Escuchando UDP en puerto $PORT")
-
-            while (isListening) {
-                try {
-                    packet.length = buf.size
-                    s.receive(packet)
-                    lastPacketAt = SystemClock.elapsedRealtime()
-
-                    // AUDIO EN CRUDO: Copia los bytes tal cual, sin filtros ni suavizados
-                    val proc = buf.copyOfRange(0, packet.length)
-                    if (proc.isEmpty()) continue
-
-                    val hasSignal = peakOf(proc) >= SIGNAL_PEAK
-
-                    if (out == null) {
-                        if (hasSignal) {
-                            openFile()
-                            preroll.forEach { writeData(it) }
-                            preroll.clear(); prerollBytes = 0
-                            writeData(proc)
-                            lastSignalPos = written
-                        } else {
-                            preroll.addLast(proc)
-                            prerollBytes += proc.size
-                            while (prerollBytes > PREROLL_MS * BYTES_PER_MS && preroll.isNotEmpty()) {
-                                prerollBytes -= preroll.removeFirst().size
+        while (running(token)) {
+            epoch++
+            record("socket_attempt")
+            var ownedSocket: BluetoothSocket? = null
+            val transport = PcmTransport()
+            val diagnostic = MelDiagnosticWriter(java.io.File(filesDir,"diagnostics"))
+            val vadDiagnostic = VadDiagnosticWriter(java.io.File(filesDir,"diagnostics"))
+            val vadWorker = VadShadowWorker({ SileroOnnxBackend(assets.open("vad/silero_vad.onnx").use { it.readBytes() }) },vadDiagnostic::offer)
+            val recorder = PcmSessionRecorder(filesDir) { file, reason ->
+                Log.i(TAG, "PCM published ${file.name} bytes=${file.length()} reason=$reason")
+            }
+            try {
+                val adapter = getSystemService(BluetoothManager::class.java).adapter
+                    ?: throw IOException("Bluetooth no disponible")
+                if (!adapter.isEnabled) throw IOException("Activa Bluetooth")
+                val device = adapter.bondedDevices.singleOrNull { it.address == address }
+                    ?: throw IOException("Empareja el ESP32 seleccionado")
+                val candidate = device.createRfcommSocketToServiceRecord(SPP_UUID)
+                ownedSocket = candidate
+                synchronized(lifecycleLock) {
+                    if (!running(token)) { candidate.close(); return }
+                    socket = candidate
+                }
+                status(token, "Conectando Bluetooth SPP")
+                // No discovery is performed; cancelDiscovery requires a separate SCAN permission.
+                candidate.connect()
+                if (!running(token)) break
+                backoff = 1000L
+                record("socket_connected")
+                status(token, "Bluetooth SPP conectado; esperando llamada")
+                val input = candidate.inputStream
+                val framer = MelStreamFramer()
+                val deadlines = PcmStreamDeadlines(SystemClock.elapsedRealtime())
+                val buffer = ByteArray(2048)
+                val telemetry = PcmStreamTelemetry()
+                var lastReport = SystemClock.elapsedRealtime()
+                var lastMel: Long? = null
+                var melPackets = 0L
+                while (running(token)) {
+                    val available = input.available()
+                    if (available > 0) {
+                        val count = input.read(buffer, 0, minOf(available, buffer.size))
+                        if (count < 0) throw IOException("Canal Bluetooth cerrado")
+                        telemetry.read(count)
+                        for (wire in framer.feed(buffer, count)) {
+                            if(wire[0]==86.toByte()) {
+                                VadTransport.decode(wire)?.let { packet ->
+                                    vadWorker.offer(packet)
+                                    deadlines.received(SystemClock.elapsedRealtime(),false)
+                                }
+                                continue // VAD1 is NEVER fed to recorder, MEL assembler or Whisper
+                            }
+                            if (wire[0] == 77.toByte()) {
+                                val packet = MelTransport.decode(wire) ?: continue
+                                if(!packet.heartbeat)vadWorker.melIdentity(packet.boot,packet.session)
+                                diagnostic.offer(wire,packet)
+                                val now = SystemClock.elapsedRealtime()
+                                if (!melAssembler.accept(packet)) continue
+                                if(!packet.heartbeat) {
+                                    lastBoot=packet.boot;lastSession=packet.session
+                                    lastSourceOffset=packet.offset
+                                    expectedSourceOffset=packet.offset+packet.frames*80L
+                                }
+                                deadlines.received(now,false)
+                                melPackets++
+                                when {
+                                    packet.endSession -> { lastMel = null; status(token,"Llamada finalizada; Whisper procesando mel") }
+                                    !packet.heartbeat -> {
+                                        lastMel = now
+                                        status(token,"Características mel recibidas; audio no se reconstruye")
+                                    }
+                                }
+                                continue
+                            }
+                            val chunk = transport.accept(wire) ?: continue
+                            telemetry.accepted(chunk)
+                            val now = SystemClock.elapsedRealtime()
+                            deadlines.received(now, chunk.pcm.isNotEmpty())
+                            when {
+                                chunk.heartbeat -> Unit
+                                chunk.endSession -> { recorder.accept(chunk); deadlines.recordingClosed() }
+                                else -> {
+                                    recorder.accept(chunk)
+                                    if (chunk.missingSamples > 0) Log.w(TAG, "PCM gap: ${chunk.missingSamples} samples")
+                                }
                             }
                         }
-                    } else {
-                        writeData(proc)
-                        if (hasSignal) {
-                            lastSignalPos = written
-                            silentBytes = 0
-                        } else {
-                            silentBytes += proc.size
-                            if (silentBytes >= CLOSE_AFTER_SILENCE_MS * BYTES_PER_MS) {
-                                Log.i(TAG, "Silencio prolongado, cerrando archivo")
-                                closeFile()
-                            }
-                        }
                     }
-                } catch (e: SocketTimeoutException) {
-                    if (SystemClock.elapsedRealtime() - lastPacketAt > NO_PACKET_CLOSE_MS) {
-                        if (out != null) closeFile()
-                        preroll.clear(); prerollBytes = 0
+                    val now = SystemClock.elapsedRealtime()
+                    if (lastMel?.let { now-it >= 3000 } == true) {
+                        record("mel_idle_timeout_3s")
+                        melAssembler.pause("pausa de características; continuidad no verificada"); lastMel = null
+                        status(token,"Mel interrumpido: transcripción incompleta")
                     }
+                    if (deadlines.recordingExpired(now)) {
+                        recorder.close("no-pcm-incomplete-eos-missing"); deadlines.recordingClosed()
+                    }
+                    if (deadlines.connectionWarning(now)) Log.w(TAG, "Bluetooth pausa >=5s: mantener canal hasta deadline12s, raw=${telemetry.rawBytes} PCM=${telemetry.pcmBytes}")
+                    if (deadlines.connectionExpired(now)) {
+                        record("socket_watchdog_12s")
+                        throw IOException("Bluetooth sin datos validos por 12 segundos raw=${telemetry.rawBytes} controls=${telemetry.controls} PCM=${telemetry.pcmBytes}")
+                    }
+                    if (now - lastReport >= 5000) {
+                        Log.i(TAG, "PCM rx packets=${telemetry.packets} bytes=${telemetry.pcmBytes} raw=${telemetry.rawBytes} controls=${telemetry.controls} lost=${transport.lostSamples} rejected=${transport.rejectedPackets} discarded=${framer.discardedBytes}")
+                        Log.i(TAG,"MEL rx packets=$melPackets frames=${melAssembler.receivedFrames} rejected=${melAssembler.rejected}")
+                        if (diagnostic.errors > 0) Log.w(TAG,"Local MEL diagnostics disk errors=${diagnostic.errors}")
+                        Log.i(TAG,"VAD SHADOW no-gating drops=${vadWorker.drops} invalidations=${vadWorker.invalidations} failures=${vadWorker.failures} diskDrops=${vadDiagnostic.drops} diskErrors=${vadDiagnostic.errors}")
+                        lifecycle.offer(ReceiverLifecycleRecord("receiver_counters",now,token,epoch,
+                            boot=lastBoot,session=lastSession,offset=lastSourceOffset,endOffset=expectedSourceOffset,
+                            rawBytes=telemetry.rawBytes,melFrames=melAssembler.receivedFrames,
+                            rejected=melAssembler.rejected,framerDiscarded=framer.discardedBytes,
+                            vadDrops=vadWorker.drops,vadFailures=vadWorker.failures))
+                        if(lifecycle.errors>0 || lifecycle.drops>0) Log.w(TAG,"Receiver metadata drops=${lifecycle.drops} errors=${lifecycle.errors}")
+                        lastReport = now
+                    }
+                    if (available == 0) Thread.sleep(10)
                 }
+            } catch (e: Exception) {
+                record("socket_error",e.javaClass.simpleName)
+                if (running(token)) {
+                    Log.w(TAG, "Bluetooth receiver: ${e.javaClass.simpleName}: ${e.message}")
+                    status(token, "Reconectando SPP: ${e.message}")
+                }
+            } finally {
+                vadWorker.close();vadDiagnostic.close()
+                diagnostic.close()
+                melAssembler.pause("canal interrumpido; esperando reconexión")
+                record("socket_cleanup")
+                try { recorder.close("channel-close-or-stop-incomplete-eos-missing") }
+                catch (e: Exception) { Log.e(TAG, "Partial recording preserved", e) }
+                try { ownedSocket?.close() } catch (_: Exception) {}
+                synchronized(lifecycleLock) { if (socket === ownedSocket) socket = null }
             }
-        } catch (e: Exception) {
-            if (isListening) Log.e(TAG, "Error UDP: ${e.message}")
+            val until = SystemClock.elapsedRealtime() + backoff
+            record("reconnect_backoff")
+            while (running(token) && SystemClock.elapsedRealtime() < until) Thread.sleep(50)
+            backoff = minOf(backoff * 2, 8000)
+        }
         } finally {
-            closeFile()
-            try { socket?.close() } catch (ignored: Exception) {}
-            socket = null
-            stopAudio()
-            stopSelf()
+            melAssembler.close(true)
+            record("receiver_stopped")
+            lifecycle.close()
         }
     }
-
-    private fun playerLoop() {
-        var track: AudioTrack? = null
-        try {
-            val minBuf = AudioTrack.getMinBufferSize(
-                SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
-            )
-            val t = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(maxOf(minBuf, TRACK_BUFFER_MS * BYTES_PER_MS))
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-            track = t
-
-            var buffered = 0
-            var playing = false
-
-            while (isListening) {
-                val chunk = playQueue.poll(200, TimeUnit.MILLISECONDS)
-
-                if (chunk == null) {
-                    if (playing) {
-                        t.pause()
-                        t.flush()
-                        playing = false
-                        buffered = 0
-                    }
-                    continue
-                }
-
-                t.write(chunk, 0, chunk.size)
-
-                if (!playing) {
-                    buffered += chunk.size
-                    if (buffered >= PREBUFFER_MS * BYTES_PER_MS) {
-                        t.play()
-                        playing = true
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error reproduciendo: ${e.message}")
-        } finally {
-            try {
-                track?.stop()
-                track?.release()
-            } catch (ignored: Exception) {}
-        }
+    private fun stopAudio() = synchronized(lifecycleLock) {
+        ownership.invalidate(); listening = false; isServiceRunning = false
+        asr?.close(); asr = null
+        contextWorker?.close(); contextWorker = null
+        semanticShadow?.close(); semanticShadow = null
+        statusMessage = "Captura detenida"
+        try { socket?.close() } catch (_: Exception) {}
+        socket = null
+        wakeLock?.let { if (it.isHeld) it.release() }; wakeLock = null
     }
-
-    private fun newRecordingFile(): File {
-        val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-        return File(filesDir, "Llamada_$ts.pcm")
-    }
-
-    private fun stopAudio() {
-        isListening = false
-        isServiceRunning = false
-        try { socket?.close() } catch (ignored: Exception) {}
-        try {
-            wakeLock?.let { if (it.isHeld) it.release() }
-        } catch (ignored: Exception) {}
-        wakeLock = null
-    }
-
-    private fun createNotificationChannel() {
-        val channel = NotificationChannel(
-            "audio_channel",
-            "Audio Service",
-            NotificationManager.IMPORTANCE_LOW
-        )
-        getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
-    }
-
-    override fun onDestroy() {
-        stopAudio()
-        super.onDestroy()
-    }
-
+    override fun onDestroy() { stopAudio(); super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 }

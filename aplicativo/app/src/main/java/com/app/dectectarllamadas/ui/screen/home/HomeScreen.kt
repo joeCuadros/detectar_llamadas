@@ -1,6 +1,8 @@
 package com.app.dectectarllamadas.ui.screen.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,9 +13,21 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+import android.os.Build
+import com.app.dectectarllamadas.BluetoothAccess
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -23,10 +37,25 @@ fun HomeScreen(
     onEvent: (HomeEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val transcriptScroll = rememberScrollState()
+    val scrollScope = rememberCoroutineScope()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        onEvent(if (granted) HomeEvent.ToggleRecording else HomeEvent.PermissionDenied)
+    }
+    if (state.devices.isNotEmpty()) AlertDialog(
+        onDismissRequest = { onEvent(HomeEvent.CancelDevice) },
+        title = { Text("Selecciona el ESP32 de esta llamada") },
+        text = { Column { state.devices.forEach { device ->
+            TextButton(onClick = { onEvent(HomeEvent.SelectDevice(device.address)) }) { Text(device.label) }
+        } } },
+        confirmButton = {}, dismissButton = { TextButton(onClick = { onEvent(HomeEvent.CancelDevice) }) { Text("Cancelar") } }
+    )
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(16.dp)
+            .verticalScroll(rememberScrollState())
     ) {
         // --- SECCIÓN DE GRABACIÓN ---
         Card(
@@ -40,13 +69,18 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = if (state.isRecording) "Grabando Flujo UDP (Puerto 5005)" else "Listo para interceptar",
+                    text = state.errorMessage ?: state.captureStatus,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
-                    onClick = { onEvent(HomeEvent.ToggleRecording) },
+                    onClick = {
+                        val required = BluetoothAccess.requiredPermission(Build.VERSION.SDK_INT)
+                        if (state.isRecording || ContextCompat.checkSelfPermission(context, required) == PackageManager.PERMISSION_GRANTED)
+                            onEvent(HomeEvent.ToggleRecording)
+                        else permission.launch(required)
+                    },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (state.isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     ),
@@ -57,7 +91,46 @@ fun HomeScreen(
             }
         }
 
+        if (state.hasBehaviorConcern) {
+            Spacer(modifier = Modifier.height(12.dp))
+            BehaviorConcernCard(state.behaviorWarnings)
+        }
         Spacer(modifier = Modifier.height(24.dp))
+        Card(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text("Whisper local · español",fontWeight = FontWeight.Bold)
+                Text(state.asrStatus,style = MaterialTheme.typography.bodySmall)
+                if (state.transcriptIncomplete) Text("Resultado incompleto: no usar como evidencia completa",color = MaterialTheme.colorScheme.error)
+                Text(state.transcript.ifBlank { "La transcripción aparecerá al recibir características. La evaluación contextual es experimental." },
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(transcriptScroll))
+                Slider(
+                    value = transcriptScroll.value.toFloat(),
+                    onValueChange = { position ->
+                        scrollScope.launch { transcriptScroll.scrollTo(position.toInt()) }
+                    },
+                    valueRange = 0f..transcriptScroll.maxValue.coerceAtLeast(1).toFloat(),
+                    enabled = transcriptScroll.maxValue > 0,
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = "Desplazar transcripción: inicio a fin"
+                    }
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Card(modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
+            Column(modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
+                Text("Detector experimental · SHADOW · no confirma fraude",fontWeight = FontWeight.Bold)
+                Text(state.contextSummary,style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Card(modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
+            Column(modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
+                Text("Extractor gramatical · SHADOW · no confirma fraude",fontWeight = FontWeight.Bold)
+                Text(state.extractorSummary,style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = "Audios Guardados",
             style = MaterialTheme.typography.titleLarge,
@@ -75,7 +148,7 @@ fun HomeScreen(
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
             ) {
                 items(state.savedAudios) { file ->
                     val isThisPlaying = state.isPlaying && state.currentPlayingFile == file
@@ -131,6 +204,29 @@ fun HomeScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** In-app precaution only. All content is replaced from the latest typed publication. */
+@Composable
+internal fun BehaviorConcernCard(warnings: List<HomeBehaviorWarning>) {
+    if(warnings.isEmpty()) return
+    Card(modifier=Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(
+        containerColor=Color(0xFFFFE0A3), contentColor=Color(0xFF382700))) {
+        Column(modifier=Modifier.padding(12.dp)) {
+            Text("Precaución: indicios de conducta riesgosa",fontWeight=FontWeight.Bold)
+            Text("Resultado experimental; no confirma fraude",style=MaterialTheme.typography.bodySmall)
+            if(warnings.any { it.revisable }) Text(
+                "Provisional: puede cambiar al revisarse la transcripción",
+                style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.Bold)
+            Column(modifier=Modifier.heightIn(max=160.dp).verticalScroll(rememberScrollState())) {
+                warnings.forEach { warning ->
+                    Spacer(modifier=Modifier.height(8.dp))
+                    Text(warning.heading,fontWeight=FontWeight.SemiBold)
+                    Text(warning.detail,style=MaterialTheme.typography.bodySmall)
                 }
             }
         }

@@ -1,0 +1,1 @@
+{"type": "object", "properties": {"category": {"type": "string", "enum": ["ORDINARY", "PROTECTIVE_OR_REPORTED", "RISKY_CURRENT", "INSUFFICIENT"]}}, "required": ["category"], "additionalProperties": false}

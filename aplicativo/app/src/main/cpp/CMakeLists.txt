@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.22)
+project(call_whisper LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# The APK stays debuggable, but ASR kernels must not inherit Clang's -O0 default.
+# Preserve assertions and the portable ARMv8-a ISA; do not enable fast-math.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    add_compile_options(-O3)
+endif()
+set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
+set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(WHISPER_CURL OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+# Each upstream backend owns its ISA flags; common code remains portable ARM64.
+set(GGML_CPU_ARM_ARCH "" CACHE STRING "Runtime-selected ARM64 backend variants" FORCE)
+set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
+set(GGML_CUDA OFF CACHE BOOL "" FORCE)
+set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+set(GGML_METAL OFF CACHE BOOL "" FORCE)
+set(GGML_BLAS OFF CACHE BOOL "" FORCE)
+include(FetchContent)
+# SHA256 authenticates every fresh fetch; CMake's extracted cache permits offline rebuilds.
+FetchContent_Declare(whisper_source
+    URL https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v1.7.6
+    URL_HASH SHA256=166140e9a6d8a36f787a2bd77f8f44dd64874f12dd8359ff7c1f4f9acb86202e)
+FetchContent_MakeAvailable(whisper_source)
+include("${CMAKE_CURRENT_LIST_DIR}/WhisperDecoderRngReset.cmake")
+call_whisper_apply_decoder_rng_reset("${whisper_source_SOURCE_DIR}/src/whisper.cpp")
+add_library(call_whisper SHARED whisper_jni.cpp)
+target_link_libraries(call_whisper PRIVATE whisper dl log)
+target_compile_options(call_whisper PRIVATE -Wall -Wextra)

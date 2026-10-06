@@ -1,15 +1,22 @@
 package com.app.dectectarllamadas.ui.screen.home
 
 import android.app.Application
+import android.bluetooth.BluetoothManager
+import android.content.pm.PackageManager
+import android.os.Build
+import com.app.dectectarllamadas.BluetoothAccess
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.app.dectectarllamadas.AudioForegroundService
+import com.app.dectectarllamadas.asr.WhisperAsrWorker
+import com.app.dectectarllamadas.context.ContextPublishedState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -30,12 +38,35 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
     private var playbackJob: Job? = null
+    @Volatile private var playbackGeneration = 0L
 
     // A 8000 Hz, coordinado con el servicio
     private val sampleRate = 8000
     private val storageDir = getApplication<Application>().filesDir
 
     init {
+        // Main, not Main.immediate: UI updates never run inline underneath
+        // worker/receiver locks. Latest snapshots survive late subscriptions;
+        // viewModelScope cancellation unsubscribes without publisher listeners.
+        viewModelScope.launch(Dispatchers.Main) {
+            WhisperAsrWorker.statusUpdates.collect { asr ->
+                _state.update { it.copy(asrStatus=asr.message,transcript=asr.text,
+                    transcriptIncomplete=asr.incomplete) }
+            }
+        }
+        viewModelScope.launch(Dispatchers.Main) {
+            ContextPublishedState.assessmentUpdates.collect { assessment ->
+                _state.update { it.copy(contextSummary=assessment.summary) }
+            }
+        }
+        viewModelScope.launch(Dispatchers.Main) {
+            com.app.dectectarllamadas.context.extractor.ContextExtractorPublishedState.updates.collect { publication ->
+                val warnings=publication.evaluation.behaviorWarnings.map {
+                    HomeBehaviorWarning(it.heading,it.detail,it.revisable)
+                }
+                _state.update { it.withExtractorObservations(publication.summary,warnings) }
+            }
+        }
         viewModelScope.launch {
             while (isActive) {
                 refreshState()
@@ -47,6 +78,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun onEvent(event: HomeEvent) {
         when (event) {
             is HomeEvent.ToggleRecording -> toggleRecording()
+            is HomeEvent.SelectDevice -> startCapture(event.address)
+            is HomeEvent.CancelDevice -> _state.update { it.copy(devices = emptyList()) }
+            is HomeEvent.PermissionDenied -> _state.update { it.copy(errorMessage = "Se requiere permiso de dispositivos cercanos") }
             is HomeEvent.PlayAudio -> startPlayback(event.file)
             is HomeEvent.StopPlayback -> stopPlayback()
             is HomeEvent.LoadFiles -> { viewModelScope.launch { refreshState() } }
@@ -56,17 +90,33 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun toggleRecording() {
         val ctx = getApplication<Application>()
-        val intent = Intent(ctx, AudioForegroundService::class.java)
-        val wasRunning = AudioForegroundService.isServiceRunning
-
-        if (wasRunning) {
-            intent.action = AudioForegroundService.ACTION_STOP
-            ctx.startService(intent)
-        } else {
-            intent.action = AudioForegroundService.ACTION_START
-            ContextCompat.startForegroundService(ctx, intent)
+        if (AudioForegroundService.isServiceRunning) {
+            ctx.startService(Intent(ctx, AudioForegroundService::class.java).setAction(AudioForegroundService.ACTION_STOP))
+            return
         }
-        _state.update { it.copy(isRecording = !wasRunning) }
+        try {
+            check(ContextCompat.checkSelfPermission(ctx, BluetoothAccess.requiredPermission(Build.VERSION.SDK_INT)) == PackageManager.PERMISSION_GRANTED) { "Concede permiso de dispositivos cercanos" }
+            val adapter = ctx.getSystemService(BluetoothManager::class.java).adapter
+            check(adapter != null && adapter.isEnabled) { "Activa Bluetooth" }
+            val devices = adapter.bondedDevices.filter { it.name == "ESP32" }
+                .map { DeviceChoice(it.address, "ESP32 (${it.address.takeLast(5)})") }
+            check(devices.isNotEmpty()) { "Empareja ESP32 en los ajustes Bluetooth" }
+            val selected = ctx.getSharedPreferences(AudioForegroundService.PREFS, 0).getString(AudioForegroundService.SELECTED, null)
+            val address = BluetoothAccess.selectAddress(devices.map { it.address }, selected)
+            if (address == null) _state.update { it.copy(devices = devices, errorMessage = null) }
+            else startCapture(address)
+        } catch (e: Exception) { _state.update { it.copy(errorMessage = e.message) } }
+    }
+
+    private fun startCapture(address: String) {
+        val ctx = getApplication<Application>()
+        ctx.getSharedPreferences(AudioForegroundService.PREFS, 0).edit().putString(AudioForegroundService.SELECTED, address).apply()
+        val intent = Intent(ctx, AudioForegroundService::class.java)
+            .setAction(AudioForegroundService.ACTION_START).putExtra(AudioForegroundService.EXTRA_DEVICE, address)
+        try {
+            ContextCompat.startForegroundService(ctx, intent)
+            _state.update { it.copy(devices = emptyList(), errorMessage = null) }
+        } catch (e: Exception) { _state.update { it.copy(errorMessage = e.message) } }
     }
 
     private suspend fun refreshState() {
@@ -76,12 +126,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 ?: emptyList()
         }
         _state.update {
-            it.copy(isRecording = AudioForegroundService.isServiceRunning, savedAudios = files)
+            // File/service polling remains slow and independent of ASR/context.
+            it.copy(isRecording = AudioForegroundService.isServiceRunning, savedAudios = files,
+                captureStatus = AudioForegroundService.statusMessage)
         }
     }
 
     private fun startPlayback(file: File) {
         stopPlayback()
+        val generation = playbackGeneration
         _state.update { it.copy(isPlaying = true, currentPlayingFile = file) }
 
         playbackJob = viewModelScope.launch(Dispatchers.IO) {
@@ -114,25 +167,29 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 fis = FileInputStream(file)
                 val chunkSize = 640
                 val buffer = ByteArray(chunkSize)
-                var buffered = 0
-                var started = false
-                val prebufferBytes = 4000
-
-                while (isActive) {
+                val output = track
+                val pump = PcmPlaybackPump(
+                    play = { output.play() },
+                    writeNonBlocking = { data, offset, count ->
+                        output.write(data, offset, count, AudioTrack.WRITE_NON_BLOCKING)
+                    }
+                )
+                while (isActive && playbackGeneration == generation) {
                     val n = fis.read(buffer)
                     if (n < 0) break
-                    track.write(buffer, 0, n)
-
-                    if (!started) {
-                        buffered += n
-                        if (buffered >= prebufferBytes) {
-                            track.play()
-                            started = true
-                        }
+                    if (n == 0) continue
+                    check(n % 2 == 0) { "PCM file ends in a partial sample" }
+                    var offset = 0
+                    while (isActive && playbackGeneration == generation && offset < n) {
+                        val accepted = pump.write(buffer, offset, n - offset)
+                        if (accepted == 0) delay(5) else offset += accepted
                     }
                 }
-                if (!started) track.play()
-                if (isActive) delay(350)
+                // Wait for submitted audio to drain, not a fixed delay that cuts the tail.
+                val deadline = SystemClock.elapsedRealtime() + bufSize * 1000L / (sampleRate * 2) + 2000
+                while (isActive && playbackGeneration == generation &&
+                    (output.playbackHeadPosition.toLong() and 0xffffffffL) < pump.submittedBytes / 2 &&
+                    SystemClock.elapsedRealtime() < deadline) delay(10)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -143,14 +200,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     track?.stop()
                     track?.release()
                 } catch (ignored: Exception) {}
-                if (_state.value.currentPlayingFile == file) {
-                    _state.update { it.copy(isPlaying = false, currentPlayingFile = null) }
+                _state.update {
+                    if (playbackGeneration == generation) it.copy(isPlaying = false, currentPlayingFile = null)
+                    else it
                 }
             }
         }
     }
 
     private fun stopPlayback() {
+        ++playbackGeneration
         playbackJob?.cancel()
         playbackJob = null
         _state.update { it.copy(isPlaying = false, currentPlayingFile = null) }
