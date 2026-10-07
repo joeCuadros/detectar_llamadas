@@ -37,6 +37,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     // Forwards -Pfraud.corpus=<path> to FraudPatternEvaluationTest (default: bundled dev corpus).
     testOptions {
@@ -68,6 +69,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
+    // Real org.json on the JVM: android.jar only ships stubs for local unit tests.
+    testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -78,4 +81,5 @@ dependencies {
     // Nuevas librerias
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.material.icons.extended) //iconos extendido
+    implementation(libs.androidx.compose.ui.text.google.fonts)
 }

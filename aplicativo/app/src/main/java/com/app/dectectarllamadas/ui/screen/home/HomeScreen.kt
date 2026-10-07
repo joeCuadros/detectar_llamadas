@@ -1,262 +1,279 @@
 package com.app.dectectarllamadas.ui.screen.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.LocalContext
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import android.os.Build
-import com.app.dectectarllamadas.BluetoothAccess
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.app.dectectarllamadas.BluetoothAccess
+import com.app.dectectarllamadas.alert.AlertStatus
+import com.app.dectectarllamadas.ui.theme.DirectorySection
+import com.app.dectectarllamadas.ui.theme.Hairline
+import com.app.dectectarllamadas.ui.theme.InkButton
+import com.app.dectectarllamadas.ui.theme.SignalAmber
+import com.app.dectectarllamadas.ui.theme.SignalGreen
+import com.app.dectectarllamadas.ui.theme.SignalOnAmber
+import com.app.dectectarllamadas.ui.theme.SignalOnGreen
+import com.app.dectectarllamadas.ui.theme.SignalOnRed
+import com.app.dectectarllamadas.ui.theme.SignalRed
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
+/**
+ * Llamada: the protected person's view. Caller entry, traffic-light block with one safe action,
+ * what is being said, and one primary action.
+ */
 @Composable
 fun HomeScreen(
     state: HomeState,
     onEvent: (HomeEvent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val transcriptScroll = rememberScrollState()
-    val scrollScope = rememberCoroutineScope()
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         onEvent(if (granted) HomeEvent.ToggleRecording else HomeEvent.PermissionDenied)
     }
-    if (state.devices.isNotEmpty()) AlertDialog(
-        onDismissRequest = { onEvent(HomeEvent.CancelDevice) },
-        title = { Text("Selecciona el ESP32 de esta llamada") },
-        text = { Column { state.devices.forEach { device ->
-            TextButton(onClick = { onEvent(HomeEvent.SelectDevice(device.address)) }) { Text(device.label) }
-        } } },
-        confirmButton = {}, dismissButton = { TextButton(onClick = { onEvent(HomeEvent.CancelDevice) }) { Text("Cancelar") } }
-    )
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        // --- SECCIÓN DE GRABACIÓN ---
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = if (state.isRecording) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = state.errorMessage ?: state.captureStatus,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = {
-                        val required = BluetoothAccess.requiredPermission(Build.VERSION.SDK_INT)
-                        if (state.isRecording || ContextCompat.checkSelfPermission(context, required) == PackageManager.PERMISSION_GRANTED)
-                            onEvent(HomeEvent.ToggleRecording)
-                        else permission.launch(required)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (state.isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (state.isRecording) "Detener Guardado" else "Iniciar Captura de Llamada")
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        FraudTrafficLightCard(state.fraudLight)
-        if (state.hasBehaviorConcern) {
-            Spacer(modifier = Modifier.height(12.dp))
-            BehaviorConcernCard(state.behaviorWarnings)
-        }
-        Spacer(modifier = Modifier.height(24.dp))
-        Card(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text("Whisper local · español",fontWeight = FontWeight.Bold)
-                Text(state.asrStatus,style = MaterialTheme.typography.bodySmall)
-                if (state.transcriptIncomplete) Text("Resultado incompleto: no usar como evidencia completa",color = MaterialTheme.colorScheme.error)
-                Text(state.transcript.ifBlank { "La transcripción aparecerá al recibir características. La evaluación contextual es experimental." },
-                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(transcriptScroll))
-                Slider(
-                    value = transcriptScroll.value.toFloat(),
-                    onValueChange = { position ->
-                        scrollScope.launch { transcriptScroll.scrollTo(position.toInt()) }
-                    },
-                    valueRange = 0f..transcriptScroll.maxValue.coerceAtLeast(1).toFloat(),
-                    enabled = transcriptScroll.maxValue > 0,
-                    modifier = Modifier.fillMaxWidth().semantics {
-                        contentDescription = "Desplazar transcripción: inicio a fin"
-                    }
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Card(modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
-            Column(modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
-                Text("Detector experimental · SHADOW · no confirma fraude",fontWeight = FontWeight.Bold)
-                Text(state.contextSummary,style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Card(modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
-            Column(modifier = Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
-                Text("Extractor gramatical · SHADOW · no confirma fraude",fontWeight = FontWeight.Bold)
-                Text(state.extractorSummary,style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
+    DevicePickerDialog(state, onEvent)
+    Column(modifier.fillMaxSize()) {
         Text(
-            text = "Audios Guardados",
+            CallPresentation.callerLine(state.callOrigin),
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
         )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // --- LISTA DE REPRODUCCIÓN ---
-        if (state.savedAudios.isEmpty()) {
+        StatusBlock(light = state.fraudLight, protecting = state.isRecording || state.fraudLight != HomeFraudLight.GREEN)
+        CallPresentation.alertLine(state.alertStatus)?.let { line ->
+            AlertLine(line, failed = state.alertStatus is AlertStatus.Failed)
+        }
+        DirectorySection("Lo que se está diciendo", Modifier.padding(horizontal = 16.dp))
+        TranscriptColumn(state.transcript, Modifier.weight(1f).fillMaxWidth())
+        Hairline()
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            state.errorMessage?.let { error ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                    Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(error, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
+            }
             Text(
-                text = "No hay llamadas interceptadas aún.",
+                "${state.captureStatus} · ${state.asrStatus}",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 16.dp)
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)
-            ) {
-                items(state.savedAudios) { file ->
-                    val isThisPlaying = state.isPlaying && state.currentPlayingFile == file
+            Spacer(Modifier.height(10.dp))
+            InkButton(
+                text = if (state.isRecording) "Detener protección" else "Iniciar protección",
+                onClick = {
+                    val required = BluetoothAccess.requiredPermission(Build.VERSION.SDK_INT)
+                    if (state.isRecording || ContextCompat.checkSelfPermission(context, required) == PackageManager.PERMISSION_GRANTED)
+                        onEvent(HomeEvent.ToggleRecording)
+                    else permission.launch(required)
+                },
+            )
+        }
+    }
+}
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = file.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "${file.length() / 1024} KB",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+private data class StatusCopy(val word: String, val headline: String, val action: String,
+    val background: Color, val content: Color)
 
-                        IconButton(
-                            onClick = {
-                                if (isThisPlaying) onEvent(HomeEvent.StopPlayback)
-                                else onEvent(HomeEvent.PlayAudio(file))
-                            },
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = if (isThisPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
-                            )
-                        ) {
-                            Icon(
-                                imageVector = if (isThisPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                                contentDescription = if (isThisPlaying) "Detener" else "Reproducir",
-                                tint = if (isThisPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
+@Composable
+private fun statusCopy(light: HomeFraudLight, protecting: Boolean): StatusCopy = when {
+    !protecting -> StatusCopy("APAGADO", "Protección apagada",
+        "Toca «Iniciar protección» antes de contestar una llamada.",
+        MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface)
+    light == HomeFraudLight.GREEN -> StatusCopy("VERDE", "Sin indicios de fraude",
+        "Puedes seguir hablando. Nunca des claves ni códigos por teléfono.", SignalGreen, SignalOnGreen)
+    light == HomeFraudLight.YELLOW -> StatusCopy("AMARILLO", "Posible fraude",
+        "No des datos ni claves. Si te piden dinero, cuelga y llama a tu familia.", SignalAmber, SignalOnAmber)
+    else -> StatusCopy("ROJO", "Alto riesgo de fraude",
+        "Cuelga ahora. Llama tú al número oficial de tu banco. No entregues claves, códigos ni dinero.",
+        SignalRed, SignalOnRed)
+}
 
-                        IconButton(
-                            onClick = { onEvent(HomeEvent.DeleteAudio(file)) },
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Eliminar",
-                                tint = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                    }
-                }
+/** Full-width traffic-light block: color + drawn glyph + color word + headline + one safe action. */
+@Composable
+internal fun StatusBlock(light: HomeFraudLight, protecting: Boolean) {
+    val copy = statusCopy(light, protecting)
+    Row(
+        Modifier.fillMaxWidth().background(copy.background)
+            .then(if (!protecting) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 18.dp)
+            .clearAndSetSemantics {
+                contentDescription = "Estado de la llamada: ${copy.headline}. ${copy.action}"
+                liveRegion = LiveRegionMode.Assertive
+            },
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
+            StatusGlyph(if (protecting) light else null, copy.content, Modifier.size(60.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(copy.word, style = MaterialTheme.typography.labelMedium, color = copy.content, maxLines = 1)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(copy.headline, style = MaterialTheme.typography.displayMedium, color = copy.content)
+            Spacer(Modifier.height(8.dp))
+            Text(copy.action, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = copy.content)
+        }
+    }
+}
+
+/** Distinct drawn shapes so the state never depends on color: circle+check, triangle+!, octagon+X. */
+@Composable
+internal fun StatusGlyph(light: HomeFraudLight?, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stroke = Stroke(width = size.minDimension * 0.075f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val w = size.width; val h = size.height
+        when (light) {
+            HomeFraudLight.GREEN -> {
+                drawCircle(color, radius = w * 0.44f, style = stroke)
+                drawPath(Path().apply { moveTo(w * 0.28f, h * 0.52f); lineTo(w * 0.44f, h * 0.67f); lineTo(w * 0.73f, h * 0.36f) }, color, style = stroke)
+            }
+            HomeFraudLight.YELLOW -> {
+                drawPath(Path().apply { moveTo(w * 0.5f, h * 0.07f); lineTo(w * 0.95f, h * 0.9f); lineTo(w * 0.05f, h * 0.9f); close() }, color, style = stroke)
+                drawLine(color, Offset(w * 0.5f, h * 0.37f), Offset(w * 0.5f, h * 0.62f), stroke.width, StrokeCap.Round)
+                drawCircle(color, radius = stroke.width * 0.7f, center = Offset(w * 0.5f, h * 0.76f))
+            }
+            HomeFraudLight.RED -> {
+                drawPath(octagon(), color, style = stroke)
+                drawLine(color, Offset(w * 0.34f, h * 0.34f), Offset(w * 0.66f, h * 0.66f), stroke.width, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.66f, h * 0.34f), Offset(w * 0.34f, h * 0.66f), stroke.width, StrokeCap.Round)
+            }
+            null -> {
+                drawCircle(color, radius = w * 0.44f, style = stroke)
+                drawLine(color, Offset(w * 0.3f, h * 0.5f), Offset(w * 0.7f, h * 0.5f), stroke.width, StrokeCap.Round)
             }
         }
     }
 }
 
-/** In-app precaution only. All content is replaced from the latest typed publication. */
-@Composable
-internal fun FraudTrafficLightCard(light: HomeFraudLight) {
-    val (title, detail) = when (light) {
-        HomeFraudLight.GREEN -> "Sin indicios de fraude" to "No se detectan señales de riesgo en lo transcrito hasta ahora."
-        HomeFraudLight.YELLOW -> "Posible fraude" to "La conversación se parece a un intento de fraude. No compartas datos y verifica por un canal oficial."
-        HomeFraudLight.RED -> "Alto riesgo de fraude" to "Patrón completo de fraude. Cuelga y llama tú al número oficial; no entregues claves, códigos ni dinero."
+private fun DrawScope.octagon(): Path = Path().apply {
+    val r = size.minDimension * 0.46f
+    val c = center
+    for (i in 0 until 8) {
+        val a = PI / 8 + i * PI / 4
+        val p = Offset(c.x + (r * cos(a)).toFloat(), c.y + (r * sin(a)).toFloat())
+        if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
     }
-    val lampColors = listOf(Color(0xFF2E7D32), Color(0xFFF9A825), Color(0xFFC62828))
-    val active = light.ordinal
-    Card(modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Semáforo de fraude: $title" }) {
-        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                lampColors.forEachIndexed { index, color ->
-                    Box(modifier = Modifier.size(18.dp).clip(RoundedCornerShape(50))
-                        .background(if (index == active) color else color.copy(alpha = 0.18f)))
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.Bold, color = lampColors[active])
-                Text(detail, style = MaterialTheme.typography.bodySmall)
-            }
+    close()
+}
+
+@Composable
+private fun AlertLine(text: String, failed: Boolean) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (failed) Icons.Outlined.Info else Icons.Outlined.Sms, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
+        Hairline()
     }
 }
 
 @Composable
-internal fun BehaviorConcernCard(warnings: List<HomeBehaviorWarning>) {
-    if(warnings.isEmpty()) return
-    Card(modifier=Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(
-        containerColor=Color(0xFFFFE0A3), contentColor=Color(0xFF382700))) {
-        Column(modifier=Modifier.padding(12.dp)) {
-            Text("Precaución: indicios de conducta riesgosa",fontWeight=FontWeight.Bold)
-            Text("Resultado experimental; no confirma fraude",style=MaterialTheme.typography.bodySmall)
-            if(warnings.any { it.revisable }) Text(
-                "Provisional: puede cambiar al revisarse la transcripción",
-                style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.Bold)
-            Column(modifier=Modifier.heightIn(max=160.dp).verticalScroll(rememberScrollState())) {
-                warnings.forEach { warning ->
-                    Spacer(modifier=Modifier.height(8.dp))
-                    Text(warning.heading,fontWeight=FontWeight.SemiBold)
-                    Text(warning.detail,style=MaterialTheme.typography.bodySmall)
-                }
-            }
+private fun TranscriptColumn(transcript: String, modifier: Modifier) {
+    val lines = remember(transcript) { CallPresentation.transcriptLines(transcript) }
+    val list = rememberLazyListState()
+    LaunchedEffect(lines.size, lines.lastOrNull()) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.lastIndex) }
+    if (lines.isEmpty()) {
+        Box(modifier.padding(16.dp)) {
+            Text("Aquí aparecerá lo que se dice en la llamada.", style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    LazyColumn(modifier, state = list) {
+        itemsIndexed(lines) { index, line ->
+            Text(line, style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (index == lines.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
+            if (index != lines.lastIndex) Hairline(Modifier.padding(horizontal = 16.dp))
         }
     }
+}
+
+/** ESP32 picker shared by Llamada (start capture) and Ajustes (remember device). */
+@Composable
+fun DevicePickerDialog(state: HomeState, onEvent: (HomeEvent) -> Unit) {
+    if (state.devices.isEmpty()) return
+    AlertDialog(
+        onDismissRequest = { onEvent(HomeEvent.CancelDevice) },
+        shape = MaterialTheme.shapes.medium,
+        containerColor = MaterialTheme.colorScheme.background,
+        title = { Text("Elige el ESP32", style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                state.devices.forEach { device ->
+                    TextButton(
+                        onClick = {
+                            onEvent(if (state.devicePickPurpose == DevicePickPurpose.SAVE) HomeEvent.SaveDevice(device.address)
+                            else HomeEvent.SelectDevice(device.address))
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text(device.label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground) }
+                    Hairline()
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = { onEvent(HomeEvent.CancelDevice) }) {
+                Text("CANCELAR", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onBackground)
+            }
+        },
+    )
 }

@@ -11,4 +11,7 @@ sealed interface HomeEvent {
     object StopPlayback : HomeEvent
     object LoadFiles : HomeEvent
     data class DeleteAudio(val file: File) : HomeEvent
+    /** Ajustes: list paired ESP32 devices to remember one without starting capture. */
+    object PickDevice : HomeEvent
+    data class SaveDevice(val address: String) : HomeEvent
 }

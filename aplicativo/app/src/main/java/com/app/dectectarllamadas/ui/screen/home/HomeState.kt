@@ -4,6 +4,9 @@ import java.io.File
 
 data class DeviceChoice(val address: String, val label: String)
 
+/** Why the ESP32 picker is open: to start capture now, or only to remember the device (Ajustes). */
+enum class DevicePickPurpose { CAPTURE, SAVE }
+
 /** Typed, revisable observations. Never a fraud probability or a sticky alert. */
 data class HomeBehaviorWarning(val heading: String, val detail: String, val revisable: Boolean)
 
@@ -33,7 +36,11 @@ data class HomeState(
     val extractorSummary: String = "Información insuficiente · pendiente de transcripción",
     val behaviorWarnings: List<HomeBehaviorWarning> = emptyList(),
     val fraudLight: HomeFraudLight = HomeFraudLight.GREEN,
-    val devices: List<DeviceChoice> = emptyList()
+    val devices: List<DeviceChoice> = emptyList(),
+    val devicePickPurpose: DevicePickPurpose = DevicePickPurpose.CAPTURE,
+    val selectedDeviceAddress: String? = null,
+    val callOrigin: com.app.dectectarllamadas.call.CallOrigin? = null,
+    val alertStatus: com.app.dectectarllamadas.alert.AlertStatus = com.app.dectectarllamadas.alert.AlertStatus.Idle,
 ) {
     val hasBehaviorConcern: Boolean get() = behaviorWarnings.isNotEmpty()
 
