@@ -70,6 +70,16 @@ internal class WhisperAsrWorker(private val filesDir: File,
     private var activeJob: Job? = null
     private var nextJobId = 0L
     private var cancellationRecognizer: FeatureRecognizer? = null
+    /** Last completed provisional: a final over the identical window reuses it instead of re-running Whisper. */
+    private class Reusable(val session: MelSession, val generation: Long, val offset: Long, val realFrames: Int,
+        val mel: FloatArray, val result: WhisperResult)
+    private var reusable: Reusable? = null
+    private fun sameWindow(a: MelEvent.Window, b: MelEvent.Window) =
+        a.session == b.session && a.offset == b.offset && a.realFrames == b.realFrames && a.mel.contentEquals(b.mel)
+    private fun reusableFor(job: Job): WhisperResult? = reusable?.takeIf { r ->
+        !job.window.provisional && r.session == job.window.session && r.generation == job.generation &&
+            r.offset == job.window.offset && r.realFrames == job.window.realFrames && r.mel.contentEquals(job.window.mel)
+    }?.result
     @Volatile private var cancelThroughId = 0L
     @Volatile var cancellationErrors = 0L; private set
     private fun newJob(window: MelEvent.Window) = Job(generation,window,System.nanoTime(),++nextJobId)
@@ -78,6 +88,8 @@ internal class WhisperAsrWorker(private val filesDir: File,
     private fun cancelActive(all: Boolean = false, successor: MelEvent.Window? = null) {
         val active = activeJob ?: return
         val w = active.window
+        // Same audio as the arriving final: let it finish so the final reuses its result.
+        if (!all && successor != null && !successor.provisional && w.provisional && sameWindow(w, successor)) return
         if (!all && !(w.provisional && successor != null &&
             (successor.offset > w.offset || (successor.offset == w.offset &&
                 (!successor.provisional || successor.realFrames > w.realFrames))))) return
@@ -119,7 +131,7 @@ internal class WhisperAsrWorker(private val filesDir: File,
         when (event) {
             is MelEvent.Started -> {
                 cancelActive(all=true)
-                generation++; pending = null; deferredFinal = null; finalRequestedOffset = -1; session = event.session; ended = false; incomplete = false; transcript = ""
+                generation++; pending = null; deferredFinal = null; finalRequestedOffset = -1; session = event.session; ended = false; incomplete = false; transcript = ""; reusable = null
                 clearProvisional(); lastCommittedOffset = -1
                 contextWorker?.submit(ContextEvent.Started(event.session,generation))
                 publish(modelError ?: "Recibiendo mel; Whisper local preparado")
@@ -127,7 +139,7 @@ internal class WhisperAsrWorker(private val filesDir: File,
             is MelEvent.Discontinuity -> {
                 if (event.session != session) return@synchronized
                 cancelActive(all=true)
-                generation++; pending = null; deferredFinal = null; finalRequestedOffset = -1; incomplete = true
+                generation++; pending = null; deferredFinal = null; finalRequestedOffset = -1; incomplete = true; reusable = null
                 contextWorker?.submit(ContextEvent.Unknown(event.session,generation,event.reason,true))
                 clearProvisional()
                 transcript = (transcript + "\n[Incompleta: ${event.reason}]\n").takeLast(120000)
@@ -239,8 +251,15 @@ internal class WhisperAsrWorker(private val filesDir: File,
                 var failed = false
                 var cancelled = false
                 var result: WhisperResult? = null
+                var reused = false
                 try {
-                    result = recognizer.transcribeCancelable(job.window.mel,job.window.realFrames,job.id)
+                    val cached = synchronized(lock) { reusableFor(job) }
+                    reused = cached != null
+                    result = cached ?: recognizer.transcribeCancelable(job.window.mel,job.window.realFrames,job.id)
+                    if (!reused && job.window.provisional) synchronized(lock) {
+                        if (job.generation == generation) reusable = Reusable(job.window.session,job.generation,
+                            job.window.offset,job.window.realFrames,job.window.mel,result)
+                    }
                     val text = result.text.trim()
                     synchronized(lock) {
                         inFlight = false
@@ -285,7 +304,7 @@ internal class WhisperAsrWorker(private val filesDir: File,
                         }
                     }
                 } finally {
-                    metrics(job,startedNs,System.nanoTime(),accepted,failed,cancelled,result)
+                    metrics(job,startedNs,System.nanoTime(),accepted,failed,cancelled,result,reused)
                 }
             }
         } catch (e: Exception) {
@@ -324,13 +343,14 @@ internal class WhisperAsrWorker(private val filesDir: File,
             check(partial.renameTo(target)) { "No se pudo publicar transcripciÃ³n local" }
         }
     }
-    private fun metrics(job: Job, startNs: Long, endNs: Long, accepted: Boolean, failed: Boolean, cancelled: Boolean, result: WhisperResult?) {
+    private fun metrics(job: Job, startNs: Long, endNs: Long, accepted: Boolean, failed: Boolean, cancelled: Boolean, result: WhisperResult?,
+        reused: Boolean = false) {
         if (metricsCapRecorded) return
         try {
             val folder = File(filesDir,"diagnostics").apply { mkdirs() }
             val file = File(folder,"ASR_metrics_$fileIdentity.jsonl")
             val w = job.window
-            val line = """{"model":"$modelName","runtime_profile":"${runtimeProfile?.name ?: "pending"}","requested_threads":${runtimeProfile?.requestedThreads ?: "null"},"effective_threads":${runtimeProfile?.effectiveThreads ?: "null"},"decoder_beam":5,"audio_context":1500,"flash_attention":false,"boot":${w.session.boot},"session":${w.session.session},"generation":${job.generation},"source_offset":${w.offset},"source_end_offset":${w.endOffset},"revision_operation":"${if(w.provisional) "replace_provisional" else "commit_disjoint_prefix"}","frames":${w.realFrames},"is_provisional":${w.provisional},"revision_frames":${w.realFrames},"source_window":${w.offset},"submitted_mono_ns":${job.submittedNs},"started_mono_ns":$startNs,"ended_mono_ns":$endNs,"queue_ms":${(startNs-job.submittedNs)/1_000_000.0},"inference_ms":${(endNs-startNs)/1_000_000.0},"accepted":$accepted,"suppressed_outdated":${!accepted && !failed && !cancelled},"job_id":${job.id},"cancel_requested":${job.id <= cancelThroughId},"cancelled":$cancelled,"cancellation_errors":$cancellationErrors,"failed":$failed,"quality_calibrated":false,"text_token_count":${result?.textTokenCount ?: 0},"mean_text_logprob":${result?.meanTextLogProb ?: "null"},"no_speech_prob_max":null,"no_speech_available":false,"quality_source":"whisper_cpp_1_7_6_text_token_plog_no_speech_unavailable_multitoken_prompt_logits","asr_window_frames":${MelSessionAssembler.WINDOW_FRAMES},"frontend_lookahead_source_samples":100,"duration_scope":"queue_and_inference_after_window_assembled_not_end_to_end"}"""+"\n"
+            val line = """{"model":"$modelName","runtime_profile":"${runtimeProfile?.name ?: "pending"}","requested_threads":${runtimeProfile?.requestedThreads ?: "null"},"effective_threads":${runtimeProfile?.effectiveThreads ?: "null"},"decoder_beam":5,"audio_context":1500,"flash_attention":false,"boot":${w.session.boot},"session":${w.session.session},"generation":${job.generation},"source_offset":${w.offset},"source_end_offset":${w.endOffset},"revision_operation":"${if(w.provisional) "replace_provisional" else "commit_disjoint_prefix"}","frames":${w.realFrames},"is_provisional":${w.provisional},"revision_frames":${w.realFrames},"source_window":${w.offset},"submitted_mono_ns":${job.submittedNs},"started_mono_ns":$startNs,"ended_mono_ns":$endNs,"queue_ms":${(startNs-job.submittedNs)/1_000_000.0},"inference_ms":${(endNs-startNs)/1_000_000.0},"accepted":$accepted,"suppressed_outdated":${!accepted && !failed && !cancelled},"job_id":${job.id},"cancel_requested":${job.id <= cancelThroughId},"cancelled":$cancelled,"reused_provisional":$reused,"cancellation_errors":$cancellationErrors,"failed":$failed,"quality_calibrated":false,"text_token_count":${result?.textTokenCount ?: 0},"mean_text_logprob":${result?.meanTextLogProb ?: "null"},"no_speech_prob_max":null,"no_speech_available":false,"quality_source":"whisper_cpp_1_7_6_text_token_plog_no_speech_unavailable_multitoken_prompt_logits","asr_window_frames":${MelSessionAssembler.WINDOW_FRAMES},"frontend_lookahead_source_samples":100,"duration_scope":"queue_and_inference_after_window_assembled_not_end_to_end"}"""+"\n"
             if (file.length()+line.toByteArray(Charsets.UTF_8).size <= 256*1024-256) file.appendText(line,Charsets.UTF_8)
             else if (!metricsCapRecorded) {
                 file.appendText("{\"type\":\"cap_reached\",\"max_bytes\":262144}\n",Charsets.UTF_8)

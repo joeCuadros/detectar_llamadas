@@ -10,8 +10,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 class WhisperCancellationTest {
+    // Provisional mel differs from the final's so superseding is a real cancellation,
+    // not the identical-window reuse path (covered by WhisperReuseTest).
     private fun window(frames: Int, provisional: Boolean, offset: Long = 0) =
-        MelEvent.Window(MelSession(1,1),offset,frames,FloatArray(240000),false,provisional)
+        MelEvent.Window(MelSession(1,1),offset,frames,FloatArray(240000) { if(provisional) 0.1f else 0f },false,provisional)
     @Test fun pauseAndGapPreservePendingAndActiveFinalsAndExactContextUnknownRange() {
         val root = Files.createTempDirectory("whisper-pause-gap").toFile()
         root.resolve("models").mkdirs(); root.resolve("models/ggml-base.bin").writeText("fixture")
