@@ -51,6 +51,8 @@ class AudioForegroundService : Service() {
     private var asr: WhisperAsrWorker? = null
     private var contextWorker: ContextWorker? = null
     private var semanticShadow: com.app.dectectarllamadas.context.semantic.LocalSemanticShadowWorker? = null
+    /** Family WhatsApp alert, owned by the listening lifecycle so it works with the screen off. */
+    @Volatile private var familyAlerts: com.app.dectectarllamadas.alert.FamilyAlertRuntime? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -74,6 +76,9 @@ class AudioForegroundService : Service() {
                 wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "detectarllamadas:spp").apply { acquire() }
                 val token = ownership.start()
+                familyAlerts = runCatching {
+                    com.app.dectectarllamadas.alert.FamilyAlertRuntime.start(applicationContext, "service-$token")
+                }.onFailure { Log.e(TAG, "Family alert runtime unavailable", it) }.getOrNull()
                 val ownedSemanticShadow = com.app.dectectarllamadas.context.semantic.LocalSemanticShadowWorker(applicationContext)
                 semanticShadow = ownedSemanticShadow
                 contextWorker = ContextWorker(
@@ -119,9 +124,12 @@ class AudioForegroundService : Service() {
         // Reconnecting transport is not a new call and must not reset transcript.
         val melAssembler = MelSessionAssembler { event ->
             when(event) {
-                is com.app.dectectarllamadas.asr.MelEvent.Started -> lifecycle.offer(
-                    ReceiverLifecycleRecord("mel_started",SystemClock.elapsedRealtime(),token,epoch,
+                is com.app.dectectarllamadas.asr.MelEvent.Started -> {
+                    lifecycle.offer(ReceiverLifecycleRecord("mel_started",SystemClock.elapsedRealtime(),token,epoch,
                         boot=event.session.boot,session=event.session.session))
+                    // One ESP32 call session = one family alert session (reconnects keep the same key).
+                    familyAlerts?.beginSession("mel-${event.session.boot}-${event.session.session}")
+                }
                 is com.app.dectectarllamadas.asr.MelEvent.Incomplete -> lifecycle.offer(
                     ReceiverLifecycleRecord("mel_incomplete",SystemClock.elapsedRealtime(),token,epoch,
                         boot=event.session.boot,session=event.session.session,
@@ -308,6 +316,7 @@ class AudioForegroundService : Service() {
         asr?.close(); asr = null
         contextWorker?.close(); contextWorker = null
         semanticShadow?.close(); semanticShadow = null
+        familyAlerts?.stop(); familyAlerts = null
         statusMessage = "Captura detenida"
         try { socket?.close() } catch (_: Exception) {}
         socket = null
