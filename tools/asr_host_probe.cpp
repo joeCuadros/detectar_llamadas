@@ -55,7 +55,9 @@ static void publish(const std::filesystem::path &path,const std::string &json) {
     std::filesystem::rename(part,path);
 }
 int main(int argc,char **argv) {
-    if(argc!=7) { std::cerr << "Usage: asr_host_probe MODEL MEL_F32 BANDS REAL_FRAMES BEAM OUTPUT_JSON\n"; return 2; }
+    if(argc<7 || argc>10) { std::cerr << "Usage: asr_host_probe MODEL MEL_F32 BANDS REAL_FRAMES BEAM OUTPUT_JSON [AUDIO_CTX] [THREADS] [FLASH_ATTN]\n"; return 2; }
+    // Optional experiment overrides; 0 keeps the production default (full 1500 context, auto threads, no flash attention).
+    int ctx_override=0,threads_override=0,flash_override=0;
     std::string error;
     int bands=0,frames=0,beam=0,model_bands=0,audio_ctx=0,audio_state=0,audio_layers=0,text_ctx=0,text_state=0,text_layers=0;
     bool multilingual=false,compatible=false;
@@ -65,6 +67,13 @@ int main(int argc,char **argv) {
     std::string text;
     try {
         bands=integer(argv[3]); frames=integer(argv[4]); beam=integer(argv[5]);
+        if(argc>=8) ctx_override=integer(argv[7]);
+        if(argc>=9) threads_override=integer(argv[8]);
+        if(argc>=10) flash_override=integer(argv[9]);
+        // whisper.cpp seeks by 2*audio_ctx frames: a reduced context must still cover every real frame.
+        if(ctx_override<0 || ctx_override>1500 || (ctx_override>0 && 2*ctx_override<frames) ||
+            threads_override<0 || (flash_override!=0 && flash_override!=1))
+            throw std::runtime_error("invalid_override");
         if((bands!=80 && bands!=128) || frames<1 || frames>3000 || (beam!=1 && beam!=3 && beam!=5))
             throw std::runtime_error("invalid_bands_frames_or_beam");
         std::ifstream file(argv[2],std::ios::binary|std::ios::ate);
@@ -81,7 +90,7 @@ int main(int argc,char **argv) {
             if(!std::isfinite(mel[i])) throw std::runtime_error("mel_nonfinite");
         }
         whisper_log_set(quiet,nullptr); ggml_log_set(quiet,nullptr);
-        auto cp=whisper_context_default_params(); cp.use_gpu=false; cp.flash_attn=false;
+        auto cp=whisper_context_default_params(); cp.use_gpu=false; cp.flash_attn=flash_override==1;
         auto start=Clock::now();
         std::unique_ptr<whisper_context,decltype(&whisper_free)> ctx(whisper_init_from_file_with_params(argv[1],cp),whisper_free);
         auto loaded=Clock::now(); load_ms=millis(start,loaded); loaded_rss=rss_kib();
@@ -93,10 +102,11 @@ int main(int argc,char **argv) {
         if(!compatible) throw std::runtime_error("model_mel_or_language_incompatible");
         auto p=whisper_full_default_params(beam==1 ? WHISPER_SAMPLING_GREEDY : WHISPER_SAMPLING_BEAM_SEARCH);
         p.n_threads=std::max(1u,std::min(4u,std::thread::hardware_concurrency()));
+        if(threads_override>0) p.n_threads=threads_override;
         p.language="es"; p.translate=false; p.detect_language=false; p.no_context=true;
         p.no_timestamps=true; p.token_timestamps=false; p.print_special=false; p.print_progress=false;
         p.print_realtime=false; p.print_timestamps=false; p.vad=false; p.duration_ms=frames*10;
-        p.audio_ctx=0; p.temperature=0; p.temperature_inc=0; p.suppress_nst=true;
+        p.audio_ctx=ctx_override; p.temperature=0; p.temperature_inc=0; p.suppress_nst=true;
         p.beam_search.beam_size=beam; p.beam_search.patience=-1.0f;
         if(beam==1) p.greedy.best_of=1;
         auto begin=Clock::now();
@@ -126,7 +136,7 @@ int main(int argc,char **argv) {
           << ",\"mean_text_logprob\":";
         if(count) j << log_sum/count; else j << "null";
         j << ",\"no_speech_prob_max\":null,\"no_speech_available\":false,\"quality_source\":\"text_token_plog_only_no_speech_unavailable_whisper_cpp_1_7_6_multitoken_prompt_logits\"";
-        j << ",\"quality_calibrated\":false,\"language\":\"es\",\"suppress_nst\":true,\"temperature\":0,\"temperature_inc\":0,\"no_context\":true,\"audio_ctx_override\":0,\"cpu_only\":true,\"text\":" << quote(text) << '}';
+        j << ",\"quality_calibrated\":false,\"language\":\"es\",\"suppress_nst\":true,\"temperature\":0,\"temperature_inc\":0,\"no_context\":true,\"audio_ctx_override\":" << ctx_override << ",\"threads_override\":" << threads_override << ",\"flash_attn\":" << flash_override << ",\"cpu_only\":true,\"text\":" << quote(text) << '}';
         publish(argv[6],j.str());
         std::cout << "status=" << (error.empty()?"ok":"error") << " inference_ms=" << infer_ms << "\n";
     } catch(const std::exception &) { std::cerr << "output_publish_failed\n"; return 3; }
