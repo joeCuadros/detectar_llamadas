@@ -33,8 +33,8 @@
  * tall). Capture/ASR status as one small line. When RED and an alert was sent, a line: "Avisamos
  * a tu familia por WhatsApp · 10:43" (or the failure text).
  *
- * FORM: Material 3 structure (Scaffold, top app bar, NavigationBar with 3 destinations: Llamada,
- * Familia, Ajustes), themed into the directory world. Seed key 40b645be.
+ * FORM: Material 3 structure (Scaffold, top app bar, NavigationBar with 4 destinations: Llamada,
+ * Historial, Familia, Ajustes), themed into the directory world. Seed key 40b645be.
  *
  * FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the
  * verdict, and DESIGN.md

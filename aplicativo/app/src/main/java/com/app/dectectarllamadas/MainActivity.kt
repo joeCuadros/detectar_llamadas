@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import com.app.dectectarllamadas.ui.AppRoot
 import com.app.dectectarllamadas.ui.screen.account.AccountViewModel
 import com.app.dectectarllamadas.ui.screen.family.CaregiverViewModel
+import com.app.dectectarllamadas.ui.screen.history.HistoryViewModel
 import com.app.dectectarllamadas.ui.screen.home.HomeFraudLight
 import com.app.dectectarllamadas.ui.screen.home.HomeViewModel
 import com.app.dectectarllamadas.ui.theme.DectectarLlamadasTheme
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private val home: HomeViewModel by viewModels()
     private val account: AccountViewModel by viewModels()
     private val caregiver: CaregiverViewModel by viewModels()
+    private val history: HistoryViewModel by viewModels()
     /** DEBUG-only forced scheme (`--es debug_theme light|dark`); null follows the system. */
     private var debugDark by mutableStateOf<Boolean?>(null)
 
@@ -40,7 +42,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             DectectarLlamadasTheme(darkTheme = dark) {
-                AppRoot(home, account, caregiver)
+                AppRoot(home, account, caregiver, history)
             }
         }
     }

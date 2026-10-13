@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +46,8 @@ import com.app.dectectarllamadas.ui.screen.account.UnlockScreen
 import com.app.dectectarllamadas.ui.screen.family.CaregiverViewModel
 import com.app.dectectarllamadas.ui.screen.family.FamilyScreen
 import com.app.dectectarllamadas.ui.screen.home.HomeScreen
+import com.app.dectectarllamadas.ui.screen.history.HistoryScreen
+import com.app.dectectarllamadas.ui.screen.history.HistoryViewModel
 import com.app.dectectarllamadas.ui.screen.home.HomeViewModel
 import com.app.dectectarllamadas.ui.screen.settings.SettingsScreen
 import com.app.dectectarllamadas.ui.theme.Hairline
@@ -54,6 +57,7 @@ import com.app.dectectarllamadas.ui.theme.ThumbTabDivider
 
 enum class Destination(val label: String, val icon: ImageVector, val caregiverOnly: Boolean) {
     LLAMADA("Llamada", Icons.Outlined.Call, false),
+    HISTORIAL("Historial", Icons.Outlined.History, true),
     FAMILIA("Familia", Icons.Outlined.Groups, true),
     AJUSTES("Ajustes", Icons.Outlined.Settings, true),
 }
@@ -63,13 +67,14 @@ private val CALL_PERMISSIONS = arrayOf(Manifest.permission.READ_PHONE_STATE, Man
 private fun callPermissionGranted(context: Context) =
     CALL_PERMISSIONS.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
-/** App shell: first-run flow, then Llamada / Familia / Ajustes with directory thumb tabs. */
+/** App shell: first-run flow, then Llamada / Historial / Familia / Ajustes with directory thumb tabs. */
 @Composable
-fun AppRoot(home: HomeViewModel, account: AccountViewModel, caregiver: CaregiverViewModel) {
+fun AppRoot(home: HomeViewModel, account: AccountViewModel, caregiver: CaregiverViewModel, history: HistoryViewModel) {
     val context = LocalContext.current
     val accountState by account.state.collectAsState()
     val homeState by home.state.collectAsState()
     val caregiverState by caregiver.state.collectAsState()
+    val historyState by history.state.collectAsState()
     var callGranted by remember { mutableStateOf(callPermissionGranted(context)) }
     val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         callGranted = callPermissionGranted(context)
@@ -113,6 +118,7 @@ fun AppRoot(home: HomeViewModel, account: AccountViewModel, caregiver: Caregiver
                 when {
                     destination == Destination.LLAMADA -> HomeScreen(homeState, home::onEvent, m)
                     locked -> UnlockScreen(accountState, account::unlock, m)
+                    destination == Destination.HISTORIAL -> HistoryScreen(historyState, history, m)
                     destination == Destination.FAMILIA -> FamilyScreen(caregiverState, caregiver, m)
                     else -> SettingsScreen(
                         caregiver = caregiverState, caregiverVm = caregiver,

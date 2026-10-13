@@ -127,17 +127,21 @@ class AudioForegroundService : Service() {
                 is com.app.dectectarllamadas.asr.MelEvent.Started -> {
                     lifecycle.offer(ReceiverLifecycleRecord("mel_started",SystemClock.elapsedRealtime(),token,epoch,
                         boot=event.session.boot,session=event.session.session))
-                    // One ESP32 call session = one family alert session (reconnects keep the same key).
-                    familyAlerts?.beginSession("mel-${event.session.boot}-${event.session.session}")
+                    // One ESP32 call session = one family alert session and one history record (reconnects keep the same key).
+                    familyAlerts?.beginCall(event.session.boot, event.session.session)
                 }
-                is com.app.dectectarllamadas.asr.MelEvent.Incomplete -> lifecycle.offer(
-                    ReceiverLifecycleRecord("mel_incomplete",SystemClock.elapsedRealtime(),token,epoch,
+                is com.app.dectectarllamadas.asr.MelEvent.Incomplete -> {
+                    lifecycle.offer(ReceiverLifecycleRecord("mel_incomplete",SystemClock.elapsedRealtime(),token,epoch,
                         boot=event.session.boot,session=event.session.session,
                         offset=event.offset,endOffset=event.endOffset))
-                is com.app.dectectarllamadas.asr.MelEvent.Ended -> lifecycle.offer(
-                    ReceiverLifecycleRecord("mel_ended",SystemClock.elapsedRealtime(),token,epoch,
+                    familyAlerts?.markIncomplete()
+                }
+                is com.app.dectectarllamadas.asr.MelEvent.Ended -> {
+                    lifecycle.offer(ReceiverLifecycleRecord("mel_ended",SystemClock.elapsedRealtime(),token,epoch,
                         reason=if(event.incomplete)"incomplete" else "complete",
                         boot=event.session.boot,session=event.session.session))
+                    familyAlerts?.endCall(event.session.boot, event.session.session, event.incomplete)
+                }
                 else -> Unit
             }
             if (running(token) || (draining && ownership.owns(token))) asr?.accept(event)
