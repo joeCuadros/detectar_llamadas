@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.app.dectectarllamadas.AppContainer
+import com.app.dectectarllamadas.alert.AlertMessageFormatter
 import com.app.dectectarllamadas.alert.AlertSettingsRepository
 import com.app.dectectarllamadas.alert.AlertThreshold
 import com.app.dectectarllamadas.alert.SendResult
@@ -105,9 +106,12 @@ class CaregiverViewModel(application: Application) : AndroidViewModel(applicatio
                     config.token.isBlank() -> "Primero guarda la API key de la sesión de wapi."
                     config.recipients.isEmpty() -> "Ningún familiar recibe alertas. Márcalo en Familia."
                     else -> {
-                        val body = "Mensaje de prueba de Detector de Llamadas. Si lo recibes, las alertas de " +
-                            "posible fraude telefónico de ${config.protectedName} llegarán a este número. No necesitas responder."
-                        val results = config.recipients.map { container.whatsapp.sendText(config.token, it, body) }
+                        val now = System.currentTimeMillis()
+                        val results = config.recipients.map { to ->
+                            // The test is a single message: no transcript follow-ups.
+                            val body = AlertMessageFormatter.testMessages(to, config.protectedName, now).single()
+                            container.whatsapp.sendText(config.token, to.phoneDigits, body)
+                        }
                         val sent = results.count { it == SendResult.Sent }
                         val failure = results.filterIsInstance<SendResult.Failed>().firstOrNull()
                         when {

@@ -47,7 +47,8 @@ internal class ContextExtractorShadowWorker(private val capacity: Int=8,
                 val elapsed=System.nanoTime()-begin
                 val accepted=ContextExtractorPublishedState.publish(owner,ExtractorPublication(
                     pending.sequence,result,summary(result),elapsed,drops,
-                    fraud?.let { FraudTrafficLight.of(it) } ?: FraudTrafficLight.GREEN))
+                    fraud?.let { FraudTrafficLight.of(it) } ?: FraudTrafficLight.GREEN,
+                    fraud?.patterns?.map { it.pattern }?.distinct().orEmpty()))
                 journal?.offer(ContextExtractorJournalRecord(pending.sequence,pending.snapshot.generation,
                     pending.enqueueNs,System.nanoTime(),elapsed,result.state,result.incomplete,
                     pending.snapshot.resultsComplete && !pending.degraded && !pending.snapshot.closed,

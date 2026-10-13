@@ -8,7 +8,9 @@ internal data class ExtractorPublication(val sequence: Long = 0,
     val summary: String = "Información insuficiente · pendiente de transcripción",
     val computeNs: Long = 0, val queueDrops: Long = 0,
     val trafficLight: com.app.dectectarllamadas.context.fraud.FraudTrafficLight =
-        com.app.dectectarllamadas.context.fraud.FraudTrafficLight.GREEN)
+        com.app.dectectarllamadas.context.fraud.FraudTrafficLight.GREEN,
+    /** Matched call-level fraud patterns, strongest first (empty while GREEN). */
+    val fraudPatterns: List<com.app.dectectarllamadas.context.fraud.FraudPattern> = emptyList())
 
 /** Independent owner and latest-request guard. Never publishes the baseline detector. */
 internal object ContextExtractorPublishedState {
