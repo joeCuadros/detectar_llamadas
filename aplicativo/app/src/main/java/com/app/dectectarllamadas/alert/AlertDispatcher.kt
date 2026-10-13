@@ -130,7 +130,7 @@ internal class AlertDispatcher(
     companion object {
         const val MAX_ATTEMPTS = 3
         val BACKOFF_MS = longArrayOf(2_000L, 8_000L)
-        const val NO_TOKEN_MESSAGE = "Falta el token de WhatsApp. Configúralo en Ajustes."
+        const val NO_TOKEN_MESSAGE = "Falta la API key de wapi. Configúrala en Ajustes."
         const val NO_RECIPIENTS_MESSAGE = "No hay familiares marcados para recibir alertas."
         const val GENERIC_FAILURE = "No se pudo enviar el mensaje."
     }

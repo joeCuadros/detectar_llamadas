@@ -102,12 +102,12 @@ class CaregiverViewModel(application: Application) : AndroidViewModel(applicatio
             val message = withContext(Dispatchers.IO) {
                 val config = container.alertConfig()
                 when {
-                    config.token.isBlank() -> "Primero guarda el token de Whapi.Cloud."
+                    config.token.isBlank() -> "Primero guarda la API key de la sesión de wapi."
                     config.recipients.isEmpty() -> "Ningún familiar recibe alertas. Márcalo en Familia."
                     else -> {
                         val body = "Mensaje de prueba de Detector de Llamadas. Si lo recibes, las alertas de " +
                             "posible fraude telefónico de ${config.protectedName} llegarán a este número. No necesitas responder."
-                        val results = config.recipients.map { container.whapi.sendText(config.token, it, body) }
+                        val results = config.recipients.map { container.whatsapp.sendText(config.token, it, body) }
                         val sent = results.count { it == SendResult.Sent }
                         val failure = results.filterIsInstance<SendResult.Failed>().firstOrNull()
                         when {

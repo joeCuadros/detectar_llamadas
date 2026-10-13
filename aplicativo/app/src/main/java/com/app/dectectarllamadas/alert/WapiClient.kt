@@ -6,7 +6,7 @@ import java.net.URL
 
 data class HttpResponse(val code: Int, val body: String)
 
-/** Minimal HTTP seam so the Whapi client is testable without network. */
+/** Minimal HTTP seam so the WhatsApp client is testable without network. */
 interface HttpTransport {
     @Throws(IOException::class)
     fun post(url: String, headers: Map<String, String>, body: String): HttpResponse
@@ -23,14 +23,20 @@ interface AlertSender {
     fun sendText(token: String, to: String, body: String): SendResult
 }
 
-/** Whapi.Cloud `POST /messages/text`. Maps HTTP failures to typed results with Spanish UI text. */
-class WhapiClient(
+/**
+ * wapi (WasenderAPI-compatible) `POST /api/send-message`, authenticated with the per-session API key.
+ * The account Personal Access Token (`wapi_pat_…`) only manages sessions and is refused here.
+ * Maps HTTP failures to typed results with Spanish UI text.
+ */
+class WapiClient(
     private val transport: HttpTransport,
     private val endpoint: String = ENDPOINT,
 ) : AlertSender {
     override fun sendText(token: String, to: String, body: String): SendResult {
         if (token.isBlank()) return failure(FailureReason.NO_TOKEN)
-        val payload = "{\"to\":${jsonString(to.filter(Char::isDigit))},\"body\":${jsonString(body)}}"
+        if (token.trim().startsWith(PAT_PREFIX)) return SendResult.Failed(FailureReason.UNAUTHORIZED,
+            "Pegaste el token personal (wapi_pat_…). Usa la API key de la sesión de wapi.", false)
+        val payload = "{\"to\":${jsonString("+" + to.filter(Char::isDigit))},\"text\":${jsonString(body)}}"
         val response = try {
             transport.post(endpoint, mapOf("Authorization" to "Bearer ${token.trim()}", "Content-Type" to "application/json"), payload)
         } catch (e: IOException) {
@@ -41,26 +47,31 @@ class WhapiClient(
             401 -> failure(FailureReason.UNAUTHORIZED)
             402 -> failure(FailureReason.PAYMENT_REQUIRED)
             403 -> failure(FailureReason.FORBIDDEN)
+            422 -> SendResult.Failed(FailureReason.REJECTED,
+                "wapi rechazó el mensaje: revisa el número del familiar.", false)
             429 -> failure(FailureReason.RATE_LIMITED)
+            503 -> SendResult.Failed(FailureReason.SERVER,
+                "La sesión de wapi no está conectada. Vincula el WhatsApp con el código QR.", true)
             in 500..599 -> failure(FailureReason.SERVER)
             else -> SendResult.Failed(FailureReason.REJECTED,
-                "Whapi.Cloud rechazó el mensaje (código ${response.code}). Revisa el número del familiar.", false)
+                "wapi rechazó el mensaje (código ${response.code}).", false)
         }
     }
 
     private fun failure(reason: FailureReason): SendResult.Failed = when (reason) {
-        FailureReason.NO_TOKEN -> SendResult.Failed(reason, "Falta el token de Whapi.Cloud. Agrégalo en Ajustes.", false)
-        FailureReason.UNAUTHORIZED -> SendResult.Failed(reason, "El token de Whapi.Cloud no es válido. Revísalo en Ajustes.", false)
-        FailureReason.PAYMENT_REQUIRED -> SendResult.Failed(reason, "La cuenta de Whapi.Cloud no tiene saldo o el plan venció.", false)
-        FailureReason.FORBIDDEN -> SendResult.Failed(reason, "Whapi.Cloud no permite este envío. Revisa que el canal esté activo.", false)
-        FailureReason.RATE_LIMITED -> SendResult.Failed(reason, "Whapi.Cloud recibió demasiados mensajes. Intenta en unos minutos.", true)
-        FailureReason.SERVER -> SendResult.Failed(reason, "Whapi.Cloud no está disponible en este momento.", true)
-        FailureReason.NETWORK -> SendResult.Failed(reason, "No hay conexión a internet o Whapi.Cloud no respondió.", true)
-        FailureReason.REJECTED -> SendResult.Failed(reason, "Whapi.Cloud rechazó el mensaje.", false)
+        FailureReason.NO_TOKEN -> SendResult.Failed(reason, "Falta la API key de wapi. Agrégala en Ajustes.", false)
+        FailureReason.UNAUTHORIZED -> SendResult.Failed(reason, "La API key de la sesión de wapi no es válida. Revísala en Ajustes.", false)
+        FailureReason.PAYMENT_REQUIRED -> SendResult.Failed(reason, "La cuenta de wapi no tiene saldo o el plan venció.", false)
+        FailureReason.FORBIDDEN -> SendResult.Failed(reason, "wapi no permite este envío. Revisa que la sesión esté activa.", false)
+        FailureReason.RATE_LIMITED -> SendResult.Failed(reason, "wapi recibió demasiados mensajes. Intenta en unos minutos.", true)
+        FailureReason.SERVER -> SendResult.Failed(reason, "wapi no está disponible en este momento.", true)
+        FailureReason.NETWORK -> SendResult.Failed(reason, "No hay conexión a internet o wapi no respondió.", true)
+        FailureReason.REJECTED -> SendResult.Failed(reason, "wapi rechazó el mensaje.", false)
     }
 
     companion object {
-        const val ENDPOINT = "https://gate.whapi.cloud/messages/text"
+        const val ENDPOINT = "https://api.wapi.crafter.run/api/send-message"
+        const val PAT_PREFIX = "wapi_pat_"
 
         fun jsonString(value: String): String = buildString(value.length + 2) {
             append('"')

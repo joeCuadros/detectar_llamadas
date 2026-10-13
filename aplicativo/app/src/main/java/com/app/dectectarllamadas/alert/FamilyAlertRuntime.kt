@@ -40,7 +40,7 @@ internal class FamilyAlertRuntime private constructor(private val dispatcher: Al
         fun start(context: Context, sessionKey: String): FamilyAlertRuntime {
             val container = AppContainer.get(context)
             val dispatcher = AlertDispatcher(
-                sender = container.whapi,
+                sender = container.whatsapp,
                 config = container::alertConfig,
                 origin = { CallOriginTracker.origin.value },
                 transcript = { WhisperAsrWorker.statusUpdates.value.text },

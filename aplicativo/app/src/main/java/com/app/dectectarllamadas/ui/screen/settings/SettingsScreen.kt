@@ -92,12 +92,12 @@ private fun WhatsAppBlock(state: CaregiverUiState, vm: CaregiverViewModel) {
     DirectorySection("Alertas por WhatsApp")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
         if (state.hasToken && !editingToken) {
-            Entry("Token de Whapi.Cloud", "Guardado ${state.tokenMask}")
-            OutlineInkButton("Cambiar token", onClick = { editingToken = true }, modifier = Modifier.fillMaxWidth())
+            Entry("API key de wapi", "Guardado ${state.tokenMask}")
+            OutlineInkButton("Cambiar API key", onClick = { editingToken = true }, modifier = Modifier.fillMaxWidth())
         } else {
-            DirectoryField(token, { token = it }, "Token de Whapi.Cloud", password = true, imeAction = ImeAction.Done,
-                supporting = "Lo encuentras en el panel de tu canal en Whapi.Cloud. Se guarda cifrado en este teléfono.")
-            InkButton("Guardar token", onClick = { vm.saveToken(token); token = ""; editingToken = false }, enabled = token.isNotBlank())
+            DirectoryField(token, { token = it }, "API key de la sesión de wapi", password = true, imeAction = ImeAction.Done,
+                supporting = "En wapi: tu sesión → API key. No uses el token personal wapi_pat_. Se guarda cifrado en este teléfono.")
+            InkButton("Guardar API key", onClick = { vm.saveToken(token); token = ""; editingToken = false }, enabled = token.isNotBlank())
             if (state.hasToken) OutlineInkButton("Cancelar", onClick = { token = ""; editingToken = false }, modifier = Modifier.fillMaxWidth())
         }
         Hairline()

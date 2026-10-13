@@ -2,7 +2,7 @@ package com.app.dectectarllamadas.family
 
 /**
  * Phone numbers are stored as international digits only (e.g. `51987654321`), the format
- * Whapi.Cloud expects. Peru mobiles are 9 digits starting with 9.
+ * the WhatsApp gateway expects. Peru mobiles are 9 digits starting with 9.
  */
 object PeruPhone {
     private const val PERU = "51"

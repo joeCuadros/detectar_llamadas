@@ -7,7 +7,7 @@ import com.app.dectectarllamadas.account.CaregiverLock
 import com.app.dectectarllamadas.alert.AlertConfig
 import com.app.dectectarllamadas.alert.AlertSettingsRepository
 import com.app.dectectarllamadas.alert.UrlConnectionTransport
-import com.app.dectectarllamadas.alert.WhapiClient
+import com.app.dectectarllamadas.alert.WapiClient
 import com.app.dectectarllamadas.family.FamilyRepository
 import com.app.dectectarllamadas.security.KeystoreSecureStore
 
@@ -18,7 +18,7 @@ class AppContainer private constructor(context: Context) {
     val family = FamilyRepository(store)
     val alertSettings = AlertSettingsRepository(store)
     val caregiverLock = CaregiverLock { SystemClock.elapsedRealtime() }
-    val whapi = WhapiClient(UrlConnectionTransport())
+    val whatsapp = WapiClient(UrlConnectionTransport())
 
     /** Fresh snapshot for the alert dispatcher. */
     fun alertConfig(): AlertConfig = AlertConfig(

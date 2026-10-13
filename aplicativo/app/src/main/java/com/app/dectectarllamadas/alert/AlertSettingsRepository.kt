@@ -2,7 +2,7 @@ package com.app.dectectarllamadas.alert
 
 import com.app.dectectarllamadas.security.SecureStore
 
-/** WhatsApp alert settings. The Whapi.Cloud token only lives in the encrypted store. */
+/** WhatsApp alert settings. The wapi session API key only lives in the encrypted store. */
 class AlertSettingsRepository(private val store: SecureStore) {
     fun token(): String? = store.get(KEY_TOKEN)?.takeIf { it.isNotBlank() }
 
