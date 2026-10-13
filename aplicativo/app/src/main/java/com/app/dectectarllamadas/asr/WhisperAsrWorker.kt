@@ -29,13 +29,20 @@ internal object WhisperModels {
         return WhisperModelChoice("tiny",tiny)
     }
 }
+/** Threads for one job: the configured count, capped by the cores online right now. */
+internal object WhisperThreadBudget {
+    fun forJob(configured: Int, onlineCores: Int): Int = maxOf(1, minOf(configured, onlineCores))
+}
 private class NativeFeatureRecognizer(model: File, private val threads: Int) : FeatureRecognizer {
     private val handle = WhisperNative.open(model.absolutePath)
+    // Re-checked per job: thermal/battery policies can take cores offline mid-call, and the native
+    // guard rejects a job that asks for more threads than are online.
+    private fun jobThreads() = WhisperThreadBudget.forJob(threads, WhisperNative.cpuThreadCapacity())
     override fun transcribe(mel: FloatArray, realFrames: Int) = transcribeDetailed(mel,realFrames).text
     override fun transcribeDetailed(mel: FloatArray,realFrames: Int) =
-        WhisperNative.transcribeMelConfigured(handle,mel,3000,realFrames,threads)
+        WhisperNative.transcribeMelConfigured(handle,mel,3000,realFrames,jobThreads())
     override fun transcribeCancelable(mel: FloatArray,realFrames: Int,jobId: Long) =
-        WhisperNative.transcribeMelCancelable(handle,mel,3000,realFrames,threads,jobId)
+        WhisperNative.transcribeMelCancelable(handle,mel,3000,realFrames,jobThreads(),jobId)
     override fun cancelThrough(jobId: Long) { WhisperNative.cancelThrough(handle,jobId) }
     override fun close() = WhisperNative.close(handle)
 }
