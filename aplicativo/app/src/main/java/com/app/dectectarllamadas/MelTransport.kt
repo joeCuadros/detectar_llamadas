@@ -39,6 +39,7 @@ internal object MelTransport {
         val out = ByteArray(frames * 80)
         if (codec == 1) { require(payload.size == out.size); return payload.copyOf() }
         val bits: Bits
+        var shift = 0
         if (codec == 2) {
             require(payload.size >= 80)
             payload.copyInto(out,0,0,80)
@@ -52,8 +53,10 @@ internal object MelTransport {
         } else {
             require(codec == 3 && payload.isNotEmpty())
             val meta = payload[0].toInt() and 255
-            require(meta and 224 == 0)
-            val mode = meta and 3; val k = (meta ushr 2) and 7
+            // bits 5-6: coarse quantization shift (0..2), bit 7 reserved.
+            require(meta and 128 == 0)
+            val mode = meta and 3; val k = (meta ushr 2) and 7; shift = (meta ushr 5) and 3
+            require(shift <= 2)
             bits = Bits(payload,1)
             for (i in out.indices) {
                 val col = i % 80
@@ -75,6 +78,7 @@ internal object MelTransport {
             }
         }
         bits.finish()
+        if (shift > 0) for (i in out.indices) out[i] = minOf((out[i].toInt() and 255) shl shift, 255).toByte()
         return out
     }
     private class Bits(val data: ByteArray, start: Int) {

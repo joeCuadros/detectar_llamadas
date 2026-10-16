@@ -24,9 +24,17 @@ static unsigned zigzag(int r) {return r<0?(unsigned)(-2*r-1):(unsigned)(2*r);}
 static void bits(uint8_t *data,size_t *cursor,unsigned v,unsigned count) {
     for(unsigned j=0;j<count;++j) {if(v&(1u<<j))data[*cursor/8]|=1u<<(*cursor%8);++*cursor;}
 }
-bool mel_encode(mel_block_t *block,const uint8_t *q,unsigned frames) {
-    if(!block||!q||!frames||frames>8)return false;
+unsigned mel_shift_for_backlog(size_t used,size_t capacity) {
+    if(used*100<capacity*MEL_SHIFT1_FILL_PCT)return 0;
+    return used*100<capacity*MEL_SHIFT2_FILL_PCT?1:2;
+}
+bool mel_encode(mel_block_t *block,const uint8_t *q,unsigned frames) {return mel_encode_shift(block,q,frames,0);}
+bool mel_encode_shift(mel_block_t *block,const uint8_t *full,unsigned frames,unsigned shift) {
+    if(!block||!full||!frames||frames>8||shift>MEL_MAX_SHIFT)return false;
     unsigned count=frames*80, best_mode=0,best_k=0; size_t best_bits=(size_t)-1;
+    /* Round to nearest; top value may reach 2^(8-shift) and decodes clamped to 255. */
+    uint8_t coarse[8*80];const uint8_t *q=full;
+    if(shift) {for(unsigned i=0;i<count;++i)coarse[i]=(full[i]+(1u<<(shift-1)))>>shift;q=coarse;}
     for(unsigned mode=0;mode<4;++mode) {
         size_t lengths[8]={8,8,8,8,8,8,8,8};
         for(unsigned i=0;i<count;++i) {
@@ -37,8 +45,8 @@ bool mel_encode(mel_block_t *block,const uint8_t *q,unsigned frames) {
     }
     block->frames=frames;
     size_t encoded=(best_bits+7)/8;
-    if(encoded>=count) {block->codec=1;block->length=count;memcpy(block->payload,q,count);return true;}
-    memset(block->payload,0,encoded);block->payload[0]=best_mode|(best_k<<2);
+    if(encoded>=count) {block->codec=1;block->length=count;memcpy(block->payload,full,count);return true;}
+    memset(block->payload,0,encoded);block->payload[0]=best_mode|(best_k<<2)|(shift<<5);
     size_t cursor=8;
     for(unsigned i=0;i<count;++i) {
         unsigned zz=zigzag((int)q[i]-predict(q,i,best_mode)),quotient=zz>>best_k;
@@ -58,8 +66,9 @@ bool mel_decode(uint8_t *out,size_t capacity,const uint8_t *data,size_t bytes,un
     if(!out||!data||!frames||frames>8||capacity<frames*80||bytes>920)return false;
     unsigned count=frames*80;
     if(codec==1) {if(bytes!=count)return false;memcpy(out,data,count);return true;}
-    if(codec!=3||!bytes||(data[0]&0xe0))return false;
-    unsigned mode=data[0]&3,k=(data[0]>>2)&7;reader_t r={data,8,bytes*8};
+    if(codec!=3||!bytes||(data[0]&0x80))return false;
+    unsigned mode=data[0]&3,k=(data[0]>>2)&7,shift=(data[0]>>5)&3;reader_t r={data,8,bytes*8};
+    if(shift>MEL_MAX_SHIFT)return false;
     for(unsigned i=0;i<count;++i) {
         unsigned unary=0,one,value;
         while(unary<15) {if(!readbits(&r,1,&one))return false;if(!one)break;++unary;}
@@ -74,6 +83,7 @@ bool mel_decode(uint8_t *out,size_t capacity,const uint8_t *data,size_t bytes,un
     }
     if((r.bit+7)/8!=bytes)return false;
     while(r.bit<r.limit) {unsigned pad;if(!readbits(&r,1,&pad)||pad)return false;}
+    if(shift)for(unsigned i=0;i<count;++i) {unsigned v=(unsigned)out[i]<<shift;out[i]=v>255?255:v;}
     return true;
 }
 size_t mel_packet(uint8_t *out,size_t cap,const mel_block_t *b,uint32_t boot_id) {

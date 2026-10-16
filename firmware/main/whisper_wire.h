@@ -16,9 +16,17 @@ typedef struct {
     uint8_t codec;
     uint8_t payload[MEL_MAX_PAYLOAD];
 } mel_block_t;
+/* Codec3 meta byte: mode bits 0-1, Rice k bits 2-4, shift bits 5-6, bit 7 reserved. */
+#define MEL_MAX_SHIFT 2
+#define MEL_SHIFT1_FILL_PCT 35 /* backlog fill below this stays lossless */
+#define MEL_SHIFT2_FILL_PCT 70
 /* Frame-major q8. Codec3 prediction/Rice is lossless relative to this matrix.
  * Allocates nothing. Falls back to raw when compressed size is not smaller. */
 bool mel_encode(mel_block_t *, const uint8_t *, unsigned frames);
+/* shift>0 codes round(q/2^shift) (decoder: min(v<<shift,255)), |error|<=2^(shift-1).
+ * Raw fallback always carries the full-resolution q. */
+bool mel_encode_shift(mel_block_t *, const uint8_t *, unsigned frames, unsigned shift);
+unsigned mel_shift_for_backlog(size_t used, size_t capacity);
 bool mel_decode(uint8_t *, size_t, const uint8_t *, size_t, unsigned frames, unsigned codec);
 size_t mel_packet(uint8_t *, size_t, const mel_block_t *, uint32_t boot_id);
 uint32_t mel_crc32(uint32_t previous, const uint8_t *, size_t);

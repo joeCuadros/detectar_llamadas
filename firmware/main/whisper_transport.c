@@ -6,22 +6,30 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_heap_caps.h"
+#include "freertos/ringbuf.h"
 #include <stdlib.h>
 #include <string.h>
-/* Data capacity is640ms, covering observed560ms flight pauses, not an attempt
- * to conceal sustained throughput loss.
+/* Encoded blocks wait in a no-split byte ring sized by their actual payload
+ * (compact header + codec bytes), so compressed blocks buy several seconds of
+ * SPP congestion stalls (WhatsApp over 2.4 GHz) within the old 37.6 KB budget.
+ * As the backlog fills, publish() switches codec3 to coarse quantization
+ * (shift 1/2) instead of dropping frames; overflow still drops and restarts.
  * EOS has separate reserved slots and is ordered after its queued session tail. */
-#define FEATURE_QUEUE_DEPTH 40 /* ~3.2 s of features: absorbs SPP congestion stalls (WhatsApp 2.4 GHz) without drops */
+#define FEATURE_RING_BYTES (36*1024)
 #define END_QUEUE_DEPTH 4
 typedef struct {uint32_t session,peer_epoch,offset;} end_t;
+typedef struct {uint32_t session,peer_epoch,offset;uint16_t frames,flags,length;uint8_t codec;} item_t;
 typedef struct {
     whisper_frontend_t frontend;
     float twiddle[WHISPER_FFT];
     uint8_t q[8*80];
     mel_block_t partial;
-    QueueHandle_t raw,data,source_end,wire_end;
+    QueueHandle_t raw,source_end,wire_end;
+    RingbufHandle_t data;
+    void *held; /* consumer-only: item peeked by receive() while EOS goes first */
+    size_t ring_used; /* item bytes in the ring, guarded by s_lock */
     TaskHandle_t owner;
-    uint32_t generation,seen_generation,dropped,errors,frames,max_us,codec_blocks,codec_max_us,end_dropped,end_queued,end_processed,end_published,invalidations;
+    uint32_t generation,seen_generation,dropped,errors,frames,max_us,codec_blocks,codec_max_us,end_dropped,end_queued,end_processed,end_published,invalidations,shift_blocks[3];
     uint64_t sum_us;
     uint64_t codec_sum_us;
     TickType_t partial_started;
@@ -42,13 +50,22 @@ static int fft(float *data,void *context) {
 static uint32_t clock_us(void *context) {(void)context;return (uint32_t)esp_timer_get_time();}
 static void publish(state_t *s) {
     if(!s->partial.frames)return;
+    portENTER_CRITICAL(&s_lock);size_t used=s->ring_used;portEXIT_CRITICAL(&s_lock);
     uint32_t before=(uint32_t)esp_timer_get_time();
-    bool encoded=mel_encode(&s->partial,s->q,s->partial.frames);
+    bool encoded=mel_encode_shift(&s->partial,s->q,s->partial.frames,mel_shift_for_backlog(used,FEATURE_RING_BYTES));
     uint32_t elapsed=(uint32_t)esp_timer_get_time()-before;
     ++s->codec_blocks;s->codec_sum_us+=elapsed;if(elapsed>s->codec_max_us)s->codec_max_us=elapsed;
+    const mel_block_t *b=&s->partial;size_t bytes=sizeof(item_t)+b->length;void *slot=NULL;
     if(!encoded) {++s->errors;s->start=true;}
-    else if(xQueueSend(s->data,&s->partial,0)!=pdTRUE) {s->dropped+=s->partial.frames;s->start=true;}
-    else {s->start=false;xTaskNotifyGive(s->owner);}
+    else if(xRingbufferSendAcquire(s->data,&slot,bytes,0)!=pdTRUE) {s->dropped+=b->frames;s->start=true;}
+    else {
+        ++s->shift_blocks[b->codec==3?(b->payload[0]>>5)&3:0];
+        item_t h={b->session,b->peer_epoch,b->offset,b->frames,b->flags,b->length,b->codec};
+        memcpy(slot,&h,sizeof(h));memcpy((uint8_t*)slot+sizeof(h),b->payload,b->length);
+        portENTER_CRITICAL(&s_lock);s->ring_used+=bytes;portEXIT_CRITICAL(&s_lock);
+        xRingbufferSendComplete(s->data,slot);
+        s->start=false;xTaskNotifyGive(s->owner);
+    }
     s->partial.frames=0;
 }
 static void feature(const whisper_features_t *f,void *context) {
@@ -95,10 +112,12 @@ static void worker(void *arg) {
          * here; partial blocks stay independent and keep exact source offsets. */
         if(s->partial.frames&&xTaskGetTickCount()-s->partial_started>=pdMS_TO_TICKS(80))publish(s);
         if(xTaskGetTickCount()-log>=pdMS_TO_TICKS(5000)) {
-            portENTER_CRITICAL(&s_lock);uint32_t end_dropped=s->end_dropped,end_queued=s->end_queued,invalidations=s->invalidations;portEXIT_CRITICAL(&s_lock);
-            ESP_LOGI(TAG,"frames=%lu wall_us_mean=%lu wall_us_max=%lu rawq=%u featureq=%u dropped_frames=%lu errors=%lu resets=%lu clipped=%lu heap=%lu largest=%lu stack=%lu",
+            portENTER_CRITICAL(&s_lock);uint32_t end_dropped=s->end_dropped,end_queued=s->end_queued,invalidations=s->invalidations;
+            size_t used=s->ring_used;portEXIT_CRITICAL(&s_lock);
+            ESP_LOGI(TAG,"frames=%lu wall_us_mean=%lu wall_us_max=%lu rawq=%u featureq_bytes=%u/%u shift_blocks=%lu/%lu/%lu dropped_frames=%lu errors=%lu resets=%lu clipped=%lu heap=%lu largest=%lu stack=%lu",
                 (unsigned long)s->frames,(unsigned long)(s->frames?s->sum_us/s->frames:0),(unsigned long)s->max_us,
-                (unsigned)uxQueueMessagesWaiting(s->raw),(unsigned)uxQueueMessagesWaiting(s->data),(unsigned long)s->dropped,
+                (unsigned)uxQueueMessagesWaiting(s->raw),(unsigned)used,(unsigned)FEATURE_RING_BYTES,
+                (unsigned long)s->shift_blocks[0],(unsigned long)s->shift_blocks[1],(unsigned long)s->shift_blocks[2],(unsigned long)s->dropped,
                 (unsigned long)s->errors,(unsigned long)s->frontend.resets,(unsigned long)s->frontend.clipped,
                 (unsigned long)esp_get_free_heap_size(),(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),
                 (unsigned long)uxTaskGetStackHighWaterMark(NULL));log=xTaskGetTickCount();
@@ -121,19 +140,19 @@ bool whisper_transport_start(QueueHandle_t raw,TaskHandle_t owner) {
     ESP_LOGI(TAG,"optimized Bluestein400/ESP-FFT1024 selftest PASS FFTerr=%.7g melerr=%.7g",errors.fft_error,errors.logmel_error);
     s->frontend.clock_us=clock_us;
     s->raw=raw;s->owner=owner;s->start=true;
-    s->data=xQueueCreate(FEATURE_QUEUE_DEPTH,sizeof(mel_block_t));
+    s->data=xRingbufferCreate(FEATURE_RING_BYTES,RINGBUF_TYPE_NOSPLIT);
     s->source_end=xQueueCreate(END_QUEUE_DEPTH,sizeof(end_t));s->wire_end=xQueueCreate(END_QUEUE_DEPTH,sizeof(end_t));
     if(!s->data||!s->source_end||!s->wire_end)goto fail;
     if(xTaskCreatePinnedToCore(worker,"whisper_front",8192,s,3,NULL,1)!=pdPASS)goto fail;
     /* Publish fully initialized immortal resources only AFTER successful task
      * creation. Owner cannot observe a pointer freed on startup failure. */
     portENTER_CRITICAL(&s_lock);s_state=s;portEXIT_CRITICAL(&s_lock);
-    ESP_LOGI(TAG,"state=%u dataqueue=%u reservedEOS=%u stack=8192 heap=%lu largest=%lu before BT",
-        (unsigned)sizeof(*s),(unsigned)(FEATURE_QUEUE_DEPTH*sizeof(mel_block_t)),(unsigned)(2*END_QUEUE_DEPTH*sizeof(end_t)),
+    ESP_LOGI(TAG,"state=%u dataring=%u reservedEOS=%u stack=8192 heap=%lu largest=%lu before BT",
+        (unsigned)sizeof(*s),(unsigned)FEATURE_RING_BYTES,(unsigned)(2*END_QUEUE_DEPTH*sizeof(end_t)),
         (unsigned long)esp_get_free_heap_size(),(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
     return true;
 fail:
-    if(s->data)vQueueDelete(s->data);
+    if(s->data)vRingbufferDelete(s->data);
     if(s->source_end)vQueueDelete(s->source_end);
     if(s->wire_end)vQueueDelete(s->wire_end);
     dsps_fft2r_deinit_fc32();free(s);return false;
@@ -150,15 +169,24 @@ bool whisper_transport_end(const audio_frame_t *frame) {
 }
 bool whisper_transport_receive(mel_block_t *block,TickType_t wait) {
     state_t *s=state_get();if(!s)return false;
-    end_t end={0};mel_block_t next={0};
+    end_t end={0};size_t size;
+    /* Ring has no peek: the oldest item is held (still occupying space) until sent. */
+    if(!s->held)s->held=xRingbufferReceive(s->data,&size,0);
+    item_t next={0};if(s->held)memcpy(&next,s->held,sizeof(next));
     bool has_end=xQueuePeek(s->wire_end,&end,0)==pdTRUE;
-    bool has_data=xQueuePeek(s->data,&next,0)==pdTRUE;
-    if(mel_end_precedes_data(has_end,end.session,end.peer_epoch,has_data,next.session,next.peer_epoch)) {
+    if(mel_end_precedes_data(has_end,end.session,end.peer_epoch,s->held!=NULL,next.session,next.peer_epoch)) {
         xQueueReceive(s->wire_end,&end,0);memset(block,0,sizeof(*block));
         block->session=end.session;block->peer_epoch=end.peer_epoch;block->offset=end.offset;
         block->flags=MEL_FLAG_EOS;block->codec=1;return true;
     }
-    return xQueueReceive(s->data,block,wait)==pdTRUE;
+    if(!s->held&&wait&&(s->held=xRingbufferReceive(s->data,&size,wait)))memcpy(&next,s->held,sizeof(next));
+    if(!s->held)return false;
+    block->session=next.session;block->peer_epoch=next.peer_epoch;block->offset=next.offset;
+    block->frames=next.frames;block->flags=next.flags;block->length=next.length;block->codec=next.codec;
+    memcpy(block->payload,(uint8_t*)s->held+sizeof(next),next.length);
+    vRingbufferReturnItem(s->data,s->held);s->held=NULL;
+    portENTER_CRITICAL(&s_lock);s->ring_used-=sizeof(next)+next.length;portEXIT_CRITICAL(&s_lock);
+    return true;
 }
 void whisper_transport_invalidate(void) {
     state_t *s=state_get();if(!s)return;
