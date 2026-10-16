@@ -43,6 +43,23 @@ class CallHistoryRepository(
         return true
     }
 
+    /**
+     * Closes records left open because the process died mid-call (app update, system kill). The end
+     * time is the last moment we know about. Returns how many records were closed.
+     */
+    @Synchronized fun closeInterrupted(exceptId: String? = null): Int {
+        val current = mutable.value
+        var closed = 0
+        val next = current.map { r ->
+            if (r.finalized || r.id == exceptId) r else {
+                closed++
+                r.copy(finalized = true, endedAt = r.endedAt ?: (r.lightChanges.maxOfOrNull { it.atMillis } ?: r.startedAt))
+            }
+        }
+        if (closed > 0) persist(next)
+        return closed
+    }
+
     @Synchronized fun delete(id: String) {
         if (mutable.value.any { it.id == id }) persist(mutable.value.filterNot { it.id == id })
     }

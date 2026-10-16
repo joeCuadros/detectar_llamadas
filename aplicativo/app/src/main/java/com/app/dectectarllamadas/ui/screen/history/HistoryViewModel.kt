@@ -43,7 +43,11 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             val repository = withContext(Dispatchers.IO) {
-                container.history.also { repo -> runCatching { repo.importTranscripts(TranscriptFiles.list(container.transcriptsDir)) } }
+                container.history.also { repo ->
+                    runCatching { repo.importTranscripts(TranscriptFiles.list(container.transcriptsDir)) }
+                    // With capture stopped, any open record was cut short by a process kill or update.
+                    if (!com.app.dectectarllamadas.AudioForegroundService.isServiceRunning) runCatching { repo.closeInterrupted() }
+                }
             }
             repository.records.collect { records ->
                 _state.update { it.copy(loaded = true, entries = records.map { r -> HistoryPresentation.entry(r) }) }
@@ -96,7 +100,8 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
                 transcriptFound = content != null,
                 partialAudio = record.coverageIncomplete || content?.incomplete == true ||
                     content?.let { TranscriptFiles.hasGaps(it.body) } == true,
-                inProgress = !record.finalized,
+                // An open record only counts as live while capture is running; otherwise it was cut short.
+                inProgress = !record.finalized && com.app.dectectarllamadas.AudioForegroundService.isServiceRunning,
             )
         }
         if (selectedId == record.id) _state.update { it.copy(detail = detail) }

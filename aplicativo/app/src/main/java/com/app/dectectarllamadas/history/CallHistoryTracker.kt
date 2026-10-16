@@ -24,6 +24,7 @@ class CallHistoryTracker(
         val id = sessionKey(boot, session)
         if (id == current) return@synchronized
         finishLocked()
+        repository.closeInterrupted(exceptId = id)
         val now = clock()
         val active = origin()?.takeIf { it.active }
         repository.begin(CallRecord(

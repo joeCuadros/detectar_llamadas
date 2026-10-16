@@ -21,6 +21,20 @@ class CallHistoryRepositoryTest {
         callerNumber = "51987654321", direction = CallDirection.INCOMING,
         lightChanges = listOf(LightChange(startedAt, HistoryLight.GREEN, emptyList())))
 
+    @Test fun closeInterruptedFinalizesOpenRecordsAtTheirLastKnownMoment() {
+        val repo = CallHistoryRepository(storage)
+        repo.begin(record("old", 1_000).copy(lightChanges = listOf(
+            LightChange(1_000, HistoryLight.GREEN, emptyList()), LightChange(5_000, HistoryLight.RED, listOf("PAYMENT_PRESSURE")))))
+        repo.begin(record("done", 2_000).copy(endedAt = 3_000, finalized = true))
+        repo.begin(record("live", 9_000))
+        assertEquals(1, repo.closeInterrupted(exceptId = "live"))
+        val old = repo.get("old")!!
+        assertTrue(old.finalized)
+        assertEquals(5_000L, old.endedAt)
+        assertEquals(3_000L, repo.get("done")!!.endedAt)
+        assertFalse(repo.get("live")!!.finalized)
+    }
+
     @Test fun beginAppendsNewestFirstAndPersists() {
         val repo = CallHistoryRepository(storage)
         repo.begin(record("a", 1_000))
