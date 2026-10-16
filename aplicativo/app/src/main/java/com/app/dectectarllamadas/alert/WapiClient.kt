@@ -54,9 +54,15 @@ class WapiClient(
                 "La sesión de wapi no está conectada. Vincula el WhatsApp con el código QR.", true)
             in 500..599 -> failure(FailureReason.SERVER)
             else -> SendResult.Failed(FailureReason.REJECTED,
-                "wapi rechazó el mensaje (código ${response.code}).", false)
+                "wapi rechazó el mensaje (código ${response.code})" +
+                    (reason(response.body)?.let { ": $it" } ?: "") + ".", false)
         }
     }
+
+    /** wapi puts the cause in `error` (route handlers) or `message` (middleware). Bounded for the UI. */
+    private fun reason(body: String): String? =
+        Regex("\"(?:error|message)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.){1,400})\"").find(body)
+            ?.groupValues?.get(1)?.replace("\\\"", "\"")?.trim()?.take(160)?.ifEmpty { null }
 
     private fun failure(reason: FailureReason): SendResult.Failed = when (reason) {
         FailureReason.NO_TOKEN -> SendResult.Failed(reason, "Falta la API key de wapi. Agrégala en Ajustes.", false)

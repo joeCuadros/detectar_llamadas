@@ -67,6 +67,19 @@ class WapiClientTest {
         assertTrue(failureFor(404).message.contains("404"))
     }
 
+    @Test fun unexpectedStatusShowsWapiReason() {
+        transport.response = { HttpResponse(409, "{\"success\":false,\"error\":\"Session is not connected\"}") }
+        val result = client.sendText("k", "51987654321", "x") as SendResult.Failed
+        assertTrue(result.message, result.message.contains("409"))
+        assertTrue(result.message, result.message.contains("Session is not connected"))
+    }
+
+    @Test fun middlewareMessageFieldIsAlsoShownAndBounded() {
+        transport.response = { HttpResponse(409, "{\"message\":\"" + "x".repeat(500) + "\"}") }
+        val result = client.sendText("k", "51987654321", "x") as SendResult.Failed
+        assertTrue(result.message.length < 260)
+    }
+
     @Test fun networkErrorIsRetryable() {
         transport.response = { throw IOException("down") }
         val result = client.sendText("k", "51987654321", "x") as SendResult.Failed
