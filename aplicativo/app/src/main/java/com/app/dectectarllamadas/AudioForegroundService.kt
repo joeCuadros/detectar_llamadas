@@ -114,9 +114,14 @@ class AudioForegroundService : Service() {
             lifecycle.offer(ReceiverLifecycleRecord(event,SystemClock.elapsedRealtime(),token,epoch,reason,
                 boot=lastBoot,session=lastSession,offset=lastSourceOffset,endOffset=expectedSourceOffset))
         }
+        // Long cumulative feature gaps add a per-call hint to the visible status.
+        val gapAdvisor = com.app.dectectarllamadas.asr.BluetoothGapAdvisor()
+        var baseStatus: String? = null
+        fun callStatus(text: String) { baseStatus = text; status(token, gapAdvisor.decorate(text)) }
         // Preserve source identity and retired/duplicate guards across sockets.
         // Reconnecting transport is not a new call and must not reset transcript.
         val melAssembler = MelSessionAssembler { event ->
+            if (gapAdvisor.onEvent(event)) baseStatus?.let { status(token, gapAdvisor.decorate(it)) }
             when(event) {
                 is com.app.dectectarllamadas.asr.MelEvent.Started -> {
                     lifecycle.offer(ReceiverLifecycleRecord("mel_started",SystemClock.elapsedRealtime(),token,epoch,
@@ -159,13 +164,13 @@ class AudioForegroundService : Service() {
                     if (!running(token)) { candidate.close(); return }
                     socket = candidate
                 }
-                status(token, "Conectando Bluetooth SPP")
+                callStatus("Conectando Bluetooth SPP")
                 // No discovery is performed; cancelDiscovery requires a separate SCAN permission.
                 candidate.connect()
                 if (!running(token)) break
                 backoff = 1000L
                 record("socket_connected")
-                status(token, "Bluetooth SPP conectado; esperando llamada")
+                callStatus("Bluetooth SPP conectado; esperando llamada")
                 val input = candidate.inputStream
                 val framer = MelStreamFramer()
                 val deadlines = ReceiverDeadlines(SystemClock.elapsedRealtime())
@@ -194,10 +199,10 @@ class AudioForegroundService : Service() {
                             deadlines.received(now)
                             melPackets++
                             when {
-                                packet.endSession -> { lastMel = null; status(token,"Llamada finalizada; Whisper procesando mel") }
+                                packet.endSession -> { lastMel = null; callStatus("Llamada finalizada; Whisper procesando mel") }
                                 !packet.heartbeat -> {
                                     lastMel = now
-                                    status(token,"Características mel recibidas; audio no se reconstruye")
+                                    callStatus("Características mel recibidas; audio no se reconstruye")
                                 }
                             }
                         }
@@ -206,7 +211,7 @@ class AudioForegroundService : Service() {
                     if (ReceiverDeadlines.melPaused(lastMel, now)) {
                         record("mel_idle_timeout_6s")
                         melAssembler.pause("pausa de características; continuidad no verificada"); lastMel = null
-                        status(token,"Mel interrumpido: transcripción incompleta")
+                        callStatus("Mel interrumpido: transcripción incompleta")
                     }
                     if (deadlines.connectionWarning(now)) Log.w(TAG, "Bluetooth pausa >=5s: mantener canal hasta deadline12s, raw=${telemetry.rawBytes}")
                     if (deadlines.connectionExpired(now)) {
@@ -229,7 +234,7 @@ class AudioForegroundService : Service() {
                 record("socket_error",e.javaClass.simpleName)
                 if (running(token)) {
                     Log.w(TAG, "Bluetooth receiver: ${e.javaClass.simpleName}: ${e.message}")
-                    status(token, "Reconectando SPP: ${e.message}")
+                    callStatus("Reconectando SPP: ${e.message}")
                 }
             } finally {
                 diagnostic.close()
