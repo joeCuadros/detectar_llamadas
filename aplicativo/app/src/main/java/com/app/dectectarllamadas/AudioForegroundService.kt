@@ -203,8 +203,8 @@ class AudioForegroundService : Service() {
                         }
                     }
                     val now = SystemClock.elapsedRealtime()
-                    if (lastMel?.let { now-it >= 3000 } == true) {
-                        record("mel_idle_timeout_3s")
+                    if (ReceiverDeadlines.melPaused(lastMel, now)) {
+                        record("mel_idle_timeout_6s")
                         melAssembler.pause("pausa de características; continuidad no verificada"); lastMel = null
                         status(token,"Mel interrumpido: transcripción incompleta")
                     }

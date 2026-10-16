@@ -10,6 +10,12 @@ internal class ReceiverDeadlines(start: Long) {
         warned = true; return true
     }
     fun connectionExpired(now: Long) = now - lastWire >= 12000
+
+    companion object {
+        /** Longer than the ESP32 feature buffer (~3.2 s), so congestion stalls are absorbed, not split. */
+        const val MEL_PAUSE_MS = 6000L
+        fun melPaused(lastMel: Long?, now: Long) = lastMel != null && now - lastMel >= MEL_PAUSE_MS
+    }
 }
 
 /** Counts raw RFCOMM bytes consumed: local firmware writes are not peer delivery. */

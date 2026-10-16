@@ -13,6 +13,13 @@ class ReceiverDeadlinesTest {
         assertFalse(timer.connectionWarning(10999)); assertTrue(timer.connectionWarning(11000))
         assertFalse(timer.connectionExpired(17999)); assertTrue(timer.connectionExpired(18000))
     }
+    @Test fun melPauseOutlastsTheEsp32CongestionBuffer() {
+        // The ESP32 buffers ~3.2 s of features during SPP congestion; a shorter
+        // pause would split the call although no feature frame was lost.
+        assertFalse(ReceiverDeadlines.melPaused(lastMel = null, now = 99_999))
+        assertFalse(ReceiverDeadlines.melPaused(lastMel = 1000, now = 6999))
+        assertTrue(ReceiverDeadlines.melPaused(lastMel = 1000, now = 7000))
+    }
     @Test fun heartbeatsKeepChannelAliveAcrossCalls() {
         val timer = ReceiverDeadlines(0)
         timer.received(10); timer.received(20)
