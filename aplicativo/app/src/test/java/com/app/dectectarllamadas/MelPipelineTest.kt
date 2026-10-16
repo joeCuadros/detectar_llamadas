@@ -121,7 +121,9 @@ class MelPipelineTest {
         assertEquals(0,events.filterIsInstance<MelEvent.Discontinuity>().size)
         assertEquals(1,events.filterIsInstance<MelEvent.Incomplete>().size)
         a.close(true)
-        assertEquals(listOf(8,8),events.filterIsInstance<MelEvent.Window>().map { it.realFrames })
+        // The gap is bridged inside the window: one final with the real source span.
+        val window=events.filterIsInstance<MelEvent.Window>().single()
+        assertEquals(16,window.realFrames); assertEquals(0L,window.offset); assertEquals(8640L,window.endOffset)
         assertTrue(a.accept(MelPacket(123,8,0,1,4,ByteArray(80))))
         assertFalse(a.accept(MelPacket(123,7,0,1,4,ByteArray(80))))
     }
@@ -187,22 +189,21 @@ class MelPipelineTest {
         assertArrayEquals(MelSessionAssembler.normalize(raw,3000),final.mel,0f)
         assertFalse(events.filterIsInstance<MelEvent.Ended>().single().incomplete)
     }
-    @Test fun gapDoesNotCarryPreGapTailIntoNewContext() {
+    @Test fun gapAfterFullWindowCommitsPrefixAndBridgesRealContext() {
         val events = mutableListOf<MelEvent>(); val assembler = MelSessionAssembler { events.add(it) }
         repeat(375) { n -> assembler.accept(MelPacket(123,7,n*640L,8,if(n==0)4 else 0,ByteArray(640) { 100 })) }
         assembler.accept(MelPacket(123,7,241600,1,0,ByteArray(80) { 120 }))
         assembler.accept(MelPacket(123,7,241680,0,1,ByteArray(0)))
         val finals = events.filterIsInstance<MelEvent.Window>().filter { !it.provisional }
-        // Preserve the received 3000-frame prefix as its own final instead of
-        // dropping it. Acoustic context must still stop at the real source gap:
-        // the one-frame tail contains only the post-gap q120, never pre-gap q100.
-        assertEquals(2,finals.size)
-        assertEquals(listOf(0L,241600L),finals.map { it.offset })
-        assertEquals(listOf(3000,1),finals.map { it.realFrames })
-        assertEquals(listOf(240000L,241680L),finals.map { it.endOffset })
-        assertArrayEquals(MelSessionAssembler.normalize(FloatArray(3000*80) { 100/16f-10f },3000),
+        // The post-gap frame overflows the 3000-frame buffer: commit the usual
+        // 2000-frame prefix and keep 1000 real pre-gap frames as context. The
+        // gap is bridged, never padded: the tail ends at the real last frame.
+        assertEquals(listOf(0L,160000L),finals.map { it.offset })
+        assertEquals(listOf(2000,1001),finals.map { it.realFrames })
+        assertEquals(listOf(160000L,241680L),finals.map { it.endOffset })
+        assertArrayEquals(MelSessionAssembler.normalize(FloatArray(2000*80) { 100/16f-10f },2000),
             finals[0].mel,0f)
-        assertArrayEquals(MelSessionAssembler.normalize(FloatArray(80) { 120/16f-10f },1),
+        assertArrayEquals(MelSessionAssembler.normalize(FloatArray(1001*80) { if (it < 1000*80) 100/16f-10f else 120/16f-10f },1001),
             finals[1].mel,0f)
         assertEquals(3001L,assembler.receivedFrames)
         assertTrue(events.filterIsInstance<MelEvent.Ended>().single().incomplete)

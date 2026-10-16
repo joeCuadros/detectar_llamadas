@@ -63,8 +63,9 @@ class MelReceiverContinuityTest {
     @Test fun partialGapBeforeTimeoutPreservesBothRealRanges() {
         val events=mutableListOf<MelEvent>();val a=MelSessionAssembler(events::add)
         a.accept(packet(0,flags=4));a.accept(packet(8000));a.pause("timeout")
-        assertEquals(listOf(0L,8000L),events.filterIsInstance<MelEvent.Window>().map { it.offset })
-        assertEquals(16,events.filterIsInstance<MelEvent.Window>().sumOf { it.realFrames })
+        // The same-session gap is bridged; pause flushes one window spanning it.
+        val window=events.filterIsInstance<MelEvent.Window>().single()
+        assertEquals(0L,window.offset); assertEquals(16,window.realFrames); assertEquals(8640L,window.endOffset)
         assertTrue(events.filterIsInstance<MelEvent.Ended>().isEmpty())
     }
     @Test fun eosAfterMissingSourcePreservesRealPrefixAndOnlyMarksMissingRange() {

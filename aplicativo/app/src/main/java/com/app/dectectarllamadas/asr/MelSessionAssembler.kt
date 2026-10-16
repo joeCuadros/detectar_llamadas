@@ -9,14 +9,20 @@ internal sealed class MelEvent {
     data class Incomplete(val session: MelSession, val reason: String,
         val offset: Long? = null, val endOffset: Long? = null) : MelEvent()
     data class Window(val session: MelSession, val offset: Long, val realFrames: Int,
-        val mel: FloatArray, val quiet: Boolean, val provisional: Boolean = false) : MelEvent() {
+        val mel: FloatArray, val quiet: Boolean, val provisional: Boolean = false,
+        val sourceEnd: Long = offset + realFrames*80L) : MelEvent() {
         // Source samples at 8 kHz; revisions share offset, never append overlapping text.
-        val endOffset: Long get() = offset + realFrames*80L
+        // A window bridging a feature gap ends at its real last frame, so the span
+        // may exceed realFrames*80; it never contains synthetic frames.
+        val endOffset: Long get() = sourceEnd
     }
     data class Ended(val session: MelSession, val incomplete: Boolean) : MelEvent()
 }
 
-/** Gaps split acoustic context. Never interpolate or add synthetic missing feature frames. */
+/** Same-session gaps/segment restarts are marked [MelEvent.Incomplete] but bridged inside the
+ * current 30 s window: real frames keep accumulating and are never padded, interpolated or
+ * replaced by synthetic missing frames. Each buffered frame keeps its true source offset, so
+ * windows report the real span. Only pause, EOS/close and a new session flush the buffer. */
 internal class MelSessionAssembler(private val emit: (MelEvent) -> Unit) {
     private var session: MelSession? = null
     private val retired = ArrayDeque<MelSession>()
@@ -26,8 +32,8 @@ internal class MelSessionAssembler(private val emit: (MelEvent) -> Unit) {
     private var expected: Long? = null
     private var incomplete = false
     private val logs = FloatArray(WINDOW_FRAMES*80)
+    private val frameOffsets = LongArray(WINDOW_FRAMES) // source offset of each buffered frame
     private var frames = 0
-    private var startOffset = 0L
     var rejected = 0L; private set
     var receivedFrames = 0L; private set
     fun accept(packet: MelPacket): Boolean {
@@ -63,9 +69,9 @@ internal class MelSessionAssembler(private val emit: (MelEvent) -> Unit) {
         val next = expected
         if (next != null && packet.offset < next) { rejected++; return false }
         if (next != null && (packet.offset != next || packet.segmentStart)) {
-            // Preserve the real prefix before a same-source gap. Incomplete does
-            // not invalidate queued final jobs, unlike a new source generation.
-            flush(); incomplete = true
+            // Bridge a same-source gap: no forced final, so SPP stall bursts do not
+            // flood the ASR final queue. Incomplete does not invalidate queued jobs.
+            incomplete = true
             emit(MelEvent.Incomplete(key,"hueco/reinicio de características",next,packet.offset))
         }
         paused = false
@@ -75,10 +81,10 @@ internal class MelSessionAssembler(private val emit: (MelEvent) -> Unit) {
                 // and retain real, uncommitted context for even a one-frame EOS tail.
                 emitWindow(false, COMMIT_FRAMES)
                 logs.copyInto(logs,0,COMMIT_FRAMES*80,WINDOW_FRAMES*80)
+                frameOffsets.copyInto(frameOffsets,0,COMMIT_FRAMES,WINDOW_FRAMES)
                 frames = WINDOW_FRAMES-COMMIT_FRAMES
-                startOffset += COMMIT_FRAMES*80L
             }
-            if (frames == 0) startOffset = packet.offset + f*80
+            frameOffsets[frames] = packet.offset + f*80L
             for (b in 0 until 80) logs[frames*80+b] = (packet.quantized[f*80+b].toInt() and 255)/16f-10f
             frames++; receivedFrames++
             // A 3000-frame snapshot would be superseded at EOS/overflow,
@@ -113,7 +119,7 @@ internal class MelSessionAssembler(private val emit: (MelEvent) -> Unit) {
         var max = -10f
         for (i in 0 until count*80) max = maxOf(max,logs[i])
         val mel = normalize(logs,count)
-        emit(MelEvent.Window(key,startOffset,count,mel,max <= -9.9f,provisional))
+        emit(MelEvent.Window(key,frameOffsets[0],count,mel,max <= -9.9f,provisional,frameOffsets[count-1]+80L))
     }
     fun close(forceIncomplete: Boolean) {
         val key = session ?: return
