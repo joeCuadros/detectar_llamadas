@@ -11,7 +11,7 @@
 /* Data capacity is640ms, covering observed560ms flight pauses, not an attempt
  * to conceal sustained throughput loss.
  * EOS has separate reserved slots and is ordered after its queued session tail. */
-#define FEATURE_QUEUE_DEPTH 8
+#define FEATURE_QUEUE_DEPTH 40 /* ~3.2 s of features: absorbs SPP congestion stalls (WhatsApp 2.4 GHz) without drops */
 #define END_QUEUE_DEPTH 4
 typedef struct {uint32_t session,peer_epoch,offset;} end_t;
 typedef struct {
