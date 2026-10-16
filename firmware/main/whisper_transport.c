@@ -1,8 +1,4 @@
-#include "sdkconfig.h"
 #include "whisper_transport.h"
-#include "audio_reference.h"
-#include "vad_shadow.h"
-#if CONFIG_AUDIO_WHISPER_FEATURES
 #include "whisper_frontend.h"
 #include "whisper_selftest.h"
 #include "dsps_fft2r.h"
@@ -70,8 +66,6 @@ static void feature(const whisper_features_t *f,void *context) {
 }
 static void flush_end(state_t *s,const end_t *end) {
     ++s->end_processed;
-    audio_reference_end(end->session,end->peer_epoch,end->offset);
-    vad_shadow_end(end->session,end->peer_epoch,end->offset);
     /* Old completion cannot flush samples from a new peer/session. */
     if(s->frontend.active&&(s->frontend.session!=end->session||s->frontend.peer_epoch!=end->peer_epoch))return;
     if(whisper_frontend_flush(&s->frontend,end->session,end->peer_epoch,end->offset,feature,s)<0)++s->errors;
@@ -82,7 +76,7 @@ static void flush_end(state_t *s,const end_t *end) {
 }
 static void worker(void *arg) {
     state_t *s=arg; TickType_t log=xTaskGetTickCount();
-    ESP_LOGI(TAG,"worker core=%d priority=3 raw sole consumer; Slaney80/FFT400/HOP160 q8; MEL1 original; PCM1 off; optional VAD1 shadow independent",xPortGetCoreID());
+    ESP_LOGI(TAG,"worker core=%d priority=3 raw sole consumer; Slaney80/FFT400/HOP160 q8; MEL1 only",xPortGetCoreID());
     for(;;) {
         portENTER_CRITICAL(&s_lock);uint32_t generation=s->generation;portEXIT_CRITICAL(&s_lock);
         if(generation!=s->seen_generation) {
@@ -94,8 +88,6 @@ static void worker(void *arg) {
         if(mel_end_precedes_data(has_end,end.session,end.peer_epoch,has_raw,frame.session,frame.peer_epoch)) {
             xQueueReceive(s->source_end,&end,0);flush_end(s,&end);
         } else if(xQueueReceive(s->raw,&frame,pdMS_TO_TICKS(10))==pdTRUE) {
-            audio_reference_submit(&frame); /* exact source before frontend/resampling */
-            vad_shadow_submit(&frame); /* nonblocking shadow; never changes ASR source */
             if(whisper_frontend_push(&s->frontend,frame.session,frame.peer_epoch,frame.sample_offset,
                 frame.pcm,frame.length,feature,s)<0) {++s->errors;whisper_frontend_reset(&s->frontend);s->start=true;}
         }
@@ -118,12 +110,12 @@ static void worker(void *arg) {
         }
     }
 }
-bool whisper_transport_start(QueueHandle_t raw,TaskHandle_t owner,uint32_t boot_id) {
+bool whisper_transport_start(QueueHandle_t raw,TaskHandle_t owner) {
     if(state_get())return true;
     state_t *s=calloc(1,sizeof(*s));if(!s)return false;
     esp_err_t r=dsps_fft2r_init_fc32(s->twiddle,1024);whisper_test_errors_t errors;
     if(r!=ESP_OK||!whisper_frontend_init(&s->frontend,fft,NULL)||!whisper_frontend_selftest(&s->frontend,&errors)) {
-        ESP_LOGE(TAG,"FEATURE MODE DISABLED: optimized FFT400 selftest failed, PCM fallback only after explicit reboot/config change");
+        ESP_LOGE(TAG,"FEATURE MODE DISABLED: optimized FFT400 selftest failed; no MEL1 is sent");
         dsps_fft2r_deinit_fc32();free(s);return false;
     }
     ESP_LOGI(TAG,"optimized Bluestein400/ESP-FFT1024 selftest PASS FFTerr=%.7g melerr=%.7g",errors.fft_error,errors.logmel_error);
@@ -136,10 +128,6 @@ bool whisper_transport_start(QueueHandle_t raw,TaskHandle_t owner,uint32_t boot_
     /* Publish fully initialized immortal resources only AFTER successful task
      * creation. Owner cannot observe a pointer freed on startup failure. */
     portENTER_CRITICAL(&s_lock);s_state=s;portEXIT_CRITICAL(&s_lock);
-    audio_reference_start(boot_id);
-    #if CONFIG_AUDIO_VAD_SHADOW
-    if(!vad_shadow_start(owner))ESP_LOGW(TAG,"VAD1 shadow disabled: allocation/task startup failure; MEL1 remains unchanged" );
-#endif
     ESP_LOGI(TAG,"state=%u dataqueue=%u reservedEOS=%u stack=8192 heap=%lu largest=%lu before BT",
         (unsigned)sizeof(*s),(unsigned)(FEATURE_QUEUE_DEPTH*sizeof(mel_block_t)),(unsigned)(2*END_QUEUE_DEPTH*sizeof(end_t)),
         (unsigned long)esp_get_free_heap_size(),(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
@@ -175,12 +163,4 @@ bool whisper_transport_receive(mel_block_t *block,TickType_t wait) {
 void whisper_transport_invalidate(void) {
     state_t *s=state_get();if(!s)return;
     portENTER_CRITICAL(&s_lock);++s->generation;++s->invalidations;portEXIT_CRITICAL(&s_lock);
-    vad_shadow_invalidate();
 }
-#else
-bool whisper_transport_start(QueueHandle_t raw,TaskHandle_t owner,uint32_t boot_id) {(void)raw;(void)owner;(void)boot_id;return false;}
-bool whisper_transport_enabled(void) {return false;}
-bool whisper_transport_end(const audio_frame_t *f) {(void)f;return false;}
-bool whisper_transport_receive(mel_block_t *b,TickType_t wait) {(void)b;(void)wait;return false;}
-void whisper_transport_invalidate(void) {}
-#endif

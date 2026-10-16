@@ -407,16 +407,6 @@ CONFIG_PARTITION_TABLE_MD5=y
 # end of Partition Table
 
 #
-# Audio diagnostics
-#
-# CONFIG_AUDIO_USB_REFERENCE is not set
-CONFIG_AUDIO_TRANSPORT_SPP=y
-CONFIG_AUDIO_WHISPER_FEATURES=y
-# CONFIG_AUDIO_DIAGNOSTIC_BT_ONLY is not set
-# CONFIG_AUDIO_VAD_SHADOW is not set
-# end of Audio diagnostics
-
-#
 # Compiler options
 #
 # CONFIG_COMPILER_OPTIMIZATION_DEBUG is not set

@@ -24,19 +24,6 @@ int main(void) {
     assert(!audio_credit_take(&credit, true, 481));
     for (int n=0;n<4;n++) assert(audio_credit_take(&credit, true, 120));
     assert(!audio_credit_take(&credit, true, 120));
-    audio_frame_t batch = {.session=3,.sample_offset=10,.length=120,.pcm={1}};
-    audio_frame_t next = {.session=3,.sample_offset=70,.length=120,.pcm={2}};
-    assert(audio_frame_append(&batch, &next));
-    assert(batch.length==240 && batch.pcm[0]==1 && batch.pcm[120]==2);
-    next.sample_offset=131; assert(!audio_frame_append(&batch,&next)); /* gap */
-    next.sample_offset=130; next.session=4; assert(!audio_frame_append(&batch,&next));
-    next.session=3; next.length=480; assert(!audio_frame_append(&batch,&next));
-    assert(batch.length==240);
-    assert(audio_send_retry(ENOMEM, 1));
-    assert(audio_send_retry(EAGAIN, 2));
-    assert(!audio_send_retry(ENOMEM, 3));
-    assert(!audio_send_retry(EHOSTUNREACH, 1));
-    assert(!audio_send_transient(EINVAL));
     audio_link_t link = {0};
     assert(audio_link_request(&link));
     assert(!audio_link_request(&link)); /* duplicate pending request */
@@ -77,10 +64,6 @@ int main(void) {
     audio_spp_close(&gate, 41); assert(!gate.connected && gate.epoch != epoch);
     audio_spp_open(&gate, 42);
     assert(!audio_spp_complete(&gate, 41, false));
-    batch.peer_epoch = 1; next.peer_epoch = 2; next.length = 120;
-    assert(!audio_frame_append(&batch, &next));
-    next.peer_epoch = 1; next.flags = AUDIO_FLAG_EOS;
-    assert(!audio_frame_append(&batch, &next));
     audio_spp_watchdog_t timer = {0};
     audio_spp_watchdog_progress(&timer, 100);
     assert(audio_spp_watchdog_poll(&timer, 3099) == AUDIO_SPP_WAIT);
@@ -105,6 +88,6 @@ int main(void) {
     assert(gate.connected && gate.in_flight && gate.epoch == epoch);
     assert(audio_link_request(&link)); audio_link_event(&link, 2, 22); /* next call */
     assert(gate.connected && gate.in_flight && gate.epoch == epoch);
-    puts("audio_flow: bounded TX drain, copied contiguous aggregation, gaps/session isolation PASS");
+    puts("audio_flow: bounded TX drain, credit, SCO link and SPP gate PASS");
 }
 

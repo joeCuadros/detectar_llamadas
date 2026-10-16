@@ -1,17 +1,17 @@
 #include "spp_telemetry.h"
 /*
- * Puente de audio Bluetooth HFP -> Wi-Fi UDP
+ * Bluetooth HFP call audio -> Whisper log-mel features (MEL1) over SPP.
  * Target: ESP32 DevKit V1 (ESP32-WROOM-32), ESP-IDF v5.4.1
  *
- * Flujo:
- *   Celular (AG) --BT HFP/SCO--> ESP32 (HF client) --UDP--> Celular (hotspot, gateway)
+ * Flow:
+ *   Phone (AG) --BT HFP/SCO--> ESP32 (HF client) --log-mel MEL1 over RFCOMM/SPP--> same phone
  *
- * Audio: PCM 16-bit mono little-endian, 8 kHz (CVSD).
+ * Source audio: PCM 16-bit mono little-endian, 8 kHz (CVSD). No waveform leaves the ESP32;
+ * Wi-Fi is never initialized.
  */
 
 #include <stdio.h>
 #include <string.h>
-#include <errno.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
@@ -19,45 +19,29 @@
 #include "esp_timer.h"
 #include "audio_flow.h"
 #include "audio_end.h"
-#include "dsp_stage1.h"
 #include "whisper_transport.h"
-#include "vad_shadow.h"
 #include "esp_spp_api.h"
 #include "esp_heap_caps.h"
-#include "esp_wifi.h"
-#include "esp_netif.h"
-#include "esp_event.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "nvs_flash.h"
-#include "lwip/sockets.h"
 #include "esp_bt.h"
 #include "esp_bt_main.h"
 #include "esp_bt_device.h"
 #include "esp_gap_bt_api.h"
 #include "esp_hf_client_api.h"
 
-/* ---------------- Configuracion ---------------- */
-#define WIFI_SSID            "POCO X5 Pro 5G"
-#define WIFI_PASS            "Yuuki200"
-#define UDP_PORT             5005
-
-/* Dejar "" para usar automaticamente la IP del celular (gateway del hotspot).
- * Si quieres enviar a otra IP (por ejemplo tu PC), pon "192.168.43.50" */
-#define UDP_TARGET_OVERRIDE  ""
-
+/* ---------------- Configuration ---------------- */
 #define BT_DEVICE_NAME       "ESP32"
 
 #define AUDIO_QUEUE_FRAMES 24 /* <=11520 PCM bytes; never block Bluetooth */
-#define HEADER_BYTES 24
 static const char *TAG = "AUDIO_STREAM";
 static QueueHandle_t s_audio_queue;
 /* Created before Bluetooth callbacks; never deleted while BT is enabled. */
 static TaskHandle_t s_audio_owner;
 static portMUX_TYPE s_state_lock = portMUX_INITIALIZER_UNLOCKED;
-static struct sockaddr_in s_dest_addr;
-static bool s_network_ready, s_audio_active;
-static uint32_t s_network_generation, s_session, s_sample_offset, s_boot_id;
+static bool s_audio_active;
+static uint32_t s_session, s_sample_offset, s_boot_id;
 /* Retain the last controller report after hangup; no audio bytes retained. */
 static struct hf_client_pkt_status_nums s_last_sco_stats;
 static uint32_t s_last_sco_session;
@@ -136,25 +120,8 @@ static void spp_trace_task(void *arg) {
     }
 }
 
-static bool spp_transport_enabled(void) {
-#ifdef CONFIG_AUDIO_TRANSPORT_SPP
-    return true;
-#else
-    return false;
-#endif
-}
-
-static bool whisper_mode(void) {
-#ifdef CONFIG_AUDIO_WHISPER_FEATURES
-    return true;
-#else
-    return false;
-#endif
-}
-
 static void queue_source_end(const audio_frame_t *end,const char *reason) {
-    if(!spp_transport_enabled())return;
-    bool queued=whisper_mode()?whisper_transport_end(end):xQueueSend(s_audio_queue,end,0)==pdTRUE;
+    bool queued=whisper_transport_end(end);
     ESP_LOGI(TAG,"Source EOS reason=%s session=%lu peer=%lu offset=%lu queued=%d",reason,
         (unsigned long)end->session,(unsigned long)end->peer_epoch,(unsigned long)end->sample_offset,queued);
     if(!queued)ESP_LOGW(TAG,"EOS reserved/queue capacity exhausted: receiver marks missing EOS");
@@ -221,240 +188,6 @@ static void spp_event_cb(esp_spp_cb_event_t event, esp_spp_cb_param_t *param) {
         xTaskNotifyGive(s_audio_owner);
 }
 
-/* Shared state is published as one snapshot; socket/packet ownership stays on core 1. */
-static void put32(uint8_t *p, uint32_t v) {
-    p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24;
-}
-static void put16(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
-
-/* ================= 1. Wi-Fi ================= */
-static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
-{
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        /* Wi-Fi iniciado: conectar al hotspot */
-        esp_wifi_connect();
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        /* Se perdio la conexion: limpiar bit y reintentar */
-        portENTER_CRITICAL(&s_state_lock);
-        s_network_ready = false;
-        ++s_network_generation;
-        portEXIT_CRITICAL(&s_state_lock);
-        ESP_LOGW(TAG, "Wi-Fi desconectado, reconectando...");
-        esp_wifi_connect();
-    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        ip_event_got_ip_t *ev = (ip_event_got_ip_t *)data;
-
-        portENTER_CRITICAL(&s_state_lock);
-        if (strlen(UDP_TARGET_OVERRIDE) > 0) {
-            /* Destino fijo definido por el usuario */
-            s_dest_addr.sin_addr.s_addr = inet_addr(UDP_TARGET_OVERRIDE);
-        } else {
-            /* El celular es el router: su IP es el gateway */
-            s_dest_addr.sin_addr.s_addr = ev->ip_info.gw.addr;
-        }
-
-        s_dest_addr.sin_family = AF_INET;
-        s_dest_addr.sin_port = htons(UDP_PORT);
-        s_network_ready = true;
-        ++s_network_generation;
-        portEXIT_CRITICAL(&s_state_lock);
-
-        char ip_str[16];
-        snprintf(ip_str, sizeof(ip_str), IPSTR, IP2STR(&ev->ip_info.gw));
-        ESP_LOGI(TAG, "Wi-Fi OK. Gateway (celular): %s -> UDP puerto %d", ip_str, UDP_PORT);
-
-        /* Avisar a la tarea UDP que ya puede enviar */
-
-    }
-}
-
-static void wifi_init(void)
-{
-    ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    esp_netif_create_default_wifi_sta();
-
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
-    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));  /* sin escrituras a flash */
-
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
-                                                        &wifi_event_handler, NULL, NULL));
-    ESP_ERROR_CHECK(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
-                                                        &wifi_event_handler, NULL, NULL));
-
-    wifi_config_t wifi_config = {
-        .sta = {
-            .ssid = WIFI_SSID,
-            .password = WIFI_PASS,
-            .threshold.authmode = WIFI_AUTH_WPA2_PSK,
-        },
-    };
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
-    ESP_ERROR_CHECK(esp_wifi_start());
-
-    /* Restore IDF's connected-station power policy for shared RF. This is a
-     * measured coexistence trial, not a guarantee of SCO service under load. */
-    esp_err_t ps_result = esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-    ESP_LOGI(TAG, "Wi-Fi power policy set MIN_MODEM: %s", esp_err_to_name(ps_result));
-    ESP_ERROR_CHECK(ps_result);
-    wifi_ps_type_t applied_ps;
-    ps_result = esp_wifi_get_ps(&applied_ps);
-    ESP_LOGI(TAG, "Wi-Fi power policy readback: %s mode=%d expected=%d",
-             esp_err_to_name(ps_result), ps_result == ESP_OK ? (int)applied_ps : -1, WIFI_PS_MIN_MODEM);
-    ESP_ERROR_CHECK(ps_result);
-    ESP_ERROR_CHECK(applied_ps == WIFI_PS_MIN_MODEM ? ESP_OK : ESP_ERR_INVALID_STATE);
-    ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20));
-}
-
-/* ================= 2. Tarea UDP ================= */
-static void udp_stream_task(void *arg)
-{
-    int sock = -1;
-    uint32_t socket_generation = 0, sent_bytes = 0, send_errs = 0, discarded = 0;
-    TickType_t last_log = xTaskGetTickCount(), last_error_log = 0;
-    uint32_t send_retries = 0, failed_bytes = 0;
-    int last_errno = 0;
-    const char *error_stage = "none";
-    uint32_t previous_in = 0, previous_sent = 0, previous_inactive = 0;
-    audio_frame_t frame;
-    uint8_t packet[HEADER_BYTES + AUDIO_FRAME_BYTES];
-    ESP_LOGI(TAG, "Audio owner core=%d", xPortGetCoreID());
-#if CONFIG_ESP_WIFI_TASK_PINNED_TO_CORE_1
-    const int wifi_core = 1;
-#else
-    const int wifi_core = 0;
-#endif
-    ESP_LOGI(TAG, "Protocol cores WiFi=%d BTcontroller=%d BThost=%d",
-             wifi_core,
-             CONFIG_BTDM_CTRL_PINNED_TO_CORE, CONFIG_BT_BLUEDROID_PINNED_TO_CORE);
-    while (1) {
-        bool received = xQueueReceive(s_audio_queue, &frame, pdMS_TO_TICKS(30)) == pdTRUE;
-        if (received) {
-            /* Preserve callback/session boundaries until core 1. Coalesce only
-             * contiguous samples; flush on gaps/session changes or <=30 ms. */
-            TickType_t started = xTaskGetTickCount();
-            audio_frame_t next;
-            while (frame.length < AUDIO_FRAME_BYTES) {
-                TickType_t elapsed = xTaskGetTickCount() - started;
-                if (elapsed >= pdMS_TO_TICKS(30)) break;
-                if (xQueuePeek(s_audio_queue, &next, pdMS_TO_TICKS(30) - elapsed) != pdTRUE) break;
-                if (!audio_frame_append(&frame, &next)) break;
-                xQueueReceive(s_audio_queue, &next, 0); /* only this task consumes */
-            }
-        }
-        struct sockaddr_in dest;
-        bool ready;
-        uint32_t generation, session, bytes_in, dropped, zeros, callbacks, max_gap;
-        uint32_t inactive_bytes, tx_pcm, tx_empty;
-        audio_link_t link;
-        int call_phase, call_setup, call_held;
-        portENTER_CRITICAL(&s_state_lock);
-        dest = s_dest_addr; ready = s_network_ready; generation = s_network_generation;
-        session = s_session;
-        bytes_in = s_bytes_in; dropped = s_bytes_dropped;
-        zeros = s_zero_samples; callbacks = s_callbacks; max_gap = s_max_callback_gap_us;
-        inactive_bytes = s_inactive_bytes; tx_pcm = s_tx_pcm_bytes; tx_empty = s_tx_empty_fetches;
-        link = s_audio_link; call_phase = s_call_phase; call_setup = s_call_setup; call_held = s_call_held;
-        portEXIT_CRITICAL(&s_state_lock);
-        if (sock >= 0 && (!ready || socket_generation != generation)) {
-            close(sock); sock = -1;
-        }
-        if (received && (!ready || frame.session != session)) {
-            discarded += frame.length;
-        } else if (received) {
-            if (sock < 0) {
-                sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-                if (sock < 0) { last_errno = errno; error_stage = "socket"; }
-                if (sock >= 0) {
-                    struct timeval timeout = {.tv_sec = 0, .tv_usec = 20000};
-                    if (setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) < 0) {
-                        last_errno = errno; error_stage = "setsockopt";
-                        close(sock); sock = -1;
-                    }
-                    socket_generation = generation;
-                }
-            }
-            memcpy(packet, "PCM1", 4);
-            put32(packet + 4, s_boot_id); put32(packet + 8, frame.session);
-            put32(packet + 12, frame.sample_offset);
-            put16(packet + 16, 8000); put16(packet + 18, frame.length);
-            put32(packet + 20, 0); /* reserved flags */
-            memcpy(packet + HEADER_BYTES, frame.pcm, frame.length);
-            int r = -1;
-            unsigned attempts = 0;
-            if (sock >= 0) {
-                do {
-                    ++attempts;
-                    r = sendto(sock, packet, HEADER_BYTES + frame.length, 0,
-                               (struct sockaddr *)&dest, sizeof(dest));
-                    if (r == HEADER_BYTES + frame.length) break;
-                    last_errno = r < 0 ? errno : EIO;
-                    error_stage = "sendto";
-                    if (!audio_send_retry(last_errno, attempts)) break;
-                    ++send_retries;
-                    vTaskDelay(pdMS_TO_TICKS(5) ? pdMS_TO_TICKS(5) : 1);
-                    portENTER_CRITICAL(&s_state_lock);
-                    bool same_network = s_network_ready && s_network_generation == generation;
-                    portEXIT_CRITICAL(&s_state_lock);
-                    if (!same_network) { last_errno = ENETDOWN; break; }
-                } while (true);
-            }
-            if (r != HEADER_BYTES + frame.length) {
-                ++send_errs;
-                failed_bytes += frame.length;
-                if (send_errs == 1 || xTaskGetTickCount() - last_error_log >= pdMS_TO_TICKS(5000)) {
-                    ESP_LOGW(TAG, "UDP failure stage=%s errno=%d (%s) bytes=%u attempts=%u",
-                             error_stage, last_errno, strerror(last_errno), frame.length, attempts);
-                    last_error_log = xTaskGetTickCount();
-                }
-                /* Backpressure does not invalidate a UDP socket. Avoid repeated
-                 * close/recreate churn while radio/TX buffers are temporarily busy. */
-                if (sock >= 0 && !audio_send_transient(last_errno)) { close(sock); sock = -1; }
-            } else sent_bytes += frame.length;
-        }
-        if (xTaskGetTickCount() - last_log >= pdMS_TO_TICKS(5000)) {
-            ESP_LOGI(TAG, "in=%lu dropped=%lu offline/stale=%lu sent=%lu send_err=%lu queue=%u heap=%lu",
-                     (unsigned long)bytes_in, (unsigned long)dropped, (unsigned long)discarded,
-                     (unsigned long)sent_bytes, (unsigned long)send_errs,
-                     (unsigned)uxQueueMessagesWaiting(s_audio_queue), (unsigned long)esp_get_free_heap_size());
-            ESP_LOGI(TAG, "UDP retries=%lu failed_bytes=%lu last_stage=%s last_errno=%d",
-                     (unsigned long)send_retries, (unsigned long)failed_bytes, error_stage, last_errno);
-            ESP_LOGI(TAG, "BT PCM callbacks=%lu zero_samples=%lu max_gap_us=%lu",
-                     (unsigned long)callbacks, (unsigned long)zeros, (unsigned long)max_gap);
-            ESP_LOGI(TAG, "phase call=%d setup=%d held=%d SCO=%u handle=%u session=%lu inactive=%lu rx_delta=%lu inactive_delta=%lu sent_delta=%lu tx_pcm=%lu tx_empty=%lu largest_internal=%lu",
-                     call_phase, call_setup, call_held, link.state, link.handle, (unsigned long)session,
-                     (unsigned long)inactive_bytes, (unsigned long)(bytes_in - previous_in),
-                     (unsigned long)(inactive_bytes - previous_inactive), (unsigned long)(sent_bytes - previous_sent),
-                     (unsigned long)tx_pcm, (unsigned long)tx_empty,
-                     (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-            previous_in = bytes_in; previous_inactive = inactive_bytes; previous_sent = sent_bytes;
-            if (!audio_link_active(&link)) {
-                portENTER_CRITICAL(&s_state_lock);
-                struct hf_client_pkt_status_nums retained = s_last_sco_stats;
-                uint32_t retained_session = s_last_sco_session;
-                uint16_t retained_handle = s_last_sco_handle;
-                bool valid = s_last_sco_valid;
-                portEXIT_CRITICAL(&s_state_lock);
-                if (valid) ESP_LOGI(TAG, "SCO last session=%lu handle=%u rx=%lu correct=%lu err=%lu none=%lu lost=%lu tx=%lu discarded=%lu",
-                    (unsigned long)retained_session, retained_handle, (unsigned long)retained.rx_total,
-                    (unsigned long)retained.rx_correct, (unsigned long)retained.rx_err,
-                    (unsigned long)retained.rx_none, (unsigned long)retained.rx_lost,
-                    (unsigned long)retained.tx_total, (unsigned long)retained.tx_discarded);
-            }
-            if (audio_link_active(&link)) {
-                portENTER_CRITICAL(&s_state_lock);
-                s_stats_request_session = session; s_stats_request_handle = link.handle;
-                portEXIT_CRITICAL(&s_state_lock);
-                esp_err_t query = esp_hf_client_pkt_stat_nums_get(link.handle);
-                if (query != ESP_OK) ESP_LOGW(TAG, "SCO stats query failed: %s", esp_err_to_name(query));
-            }
-            last_log = xTaskGetTickCount();
-        }
-    }
-}
-
 /* SDK WRITE_EVT carries only RFCOMM handle, not an application epoch. CLOSE_EVT
  * invalidates the gate before accepting a new flight; callbacks are serialized by
  * Bluedroid. Epoch protects our API return/completion publication. A hypothetically
@@ -465,16 +198,13 @@ static void udp_stream_task(void *arg)
 static void spp_stream_task(void *arg) {
     uint8_t packet[MEL_HEADER_BYTES + MEL_MAX_PAYLOAD];
     uint16_t total = 0, cursor = 0, pending_pcm = 0;
-    bool pending_requires_peer = false, pending_vad = false;
-    unsigned mel_burst = 0;
-    uint32_t vad_packets = 0, vad_wire_bytes = 0;
+    bool pending_requires_peer = false;
     uint32_t mel_eos_received=0,mel_eos_sent=0,mel_eos_offline=0;
-    uint32_t vad_eos_received=0,vad_eos_sent=0,vad_eos_offline=0;
     bool pending_eos=false;
     uint32_t packet_epoch = 0, packet_peer_epoch = 0, sent = 0, failed = 0, errors = 0, offline = 0, sent_wire = 0;
     TickType_t last_log = xTaskGetTickCount(), last_tx = 0, flight_started = 0;
     audio_spp_watchdog_t watchdog = {0};
-    ESP_LOGI(TAG, "Audio owner core=%d transport=SPP wire=%s; Wi-Fi radio NOT initialized", xPortGetCoreID(),whisper_mode()?"MEL1":"PCM1");
+    ESP_LOGI(TAG, "Audio owner core=%d transport=SPP wire=MEL1; Wi-Fi radio NOT initialized", xPortGetCoreID());
     while (true) {
         audio_spp_gate_t gate;
         audio_link_t link;
@@ -501,14 +231,12 @@ static void spp_stream_task(void *arg) {
             gate.connected = false;
         }
         if (total && (!gate.connected || gate.epoch != packet_epoch)) {
-            dsp_stage1_invalidate();
             whisper_transport_invalidate();
             failed += pending_pcm; ++errors; total = cursor = pending_pcm = 0; trace_pending_clear();
         }
         if (total && completed && completion_epoch == packet_epoch) {
             if (!audio_spp_advance(&cursor, total, completed_len, completion_ok)) {
-                dsp_stage1_invalidate();
-                whisper_transport_invalidate();
+                    whisper_transport_invalidate();
                 failed += pending_pcm; ++errors; total = cursor = pending_pcm = 0; trace_pending_clear();
                 ESP_LOGW(TAG, "SPP failed/invalid partial write: reset stream, never append a new header to a partial frame");
                 esp_spp_disconnect(gate.handle);
@@ -517,9 +245,9 @@ static void spp_stream_task(void *arg) {
             } else {
                 audio_spp_watchdog_progress(&watchdog, xTaskGetTickCount()*portTICK_PERIOD_MS);
                 if (cursor == total) {
-                    if(pending_vad){++vad_packets;vad_wire_bytes+=total;}else sent_wire+=total;
-                    if(pending_eos){if(pending_vad)++vad_eos_sent;else ++mel_eos_sent;}
-                    if(!pending_vad)sent += pending_pcm;
+                    sent_wire+=total;
+                    if(pending_eos)++mel_eos_sent;
+                    sent += pending_pcm;
                     total = cursor = pending_pcm = 0; trace_pending_clear(); last_tx = xTaskGetTickCount();
                 }
             }
@@ -537,81 +265,31 @@ static void spp_stream_task(void *arg) {
         if (timeout == AUDIO_SPP_CLOSE) {
             ESP_LOGW(TAG, "SPP no WRITE progress >=10s: total=%u cursor=%u PCM=%u flight=%d cong=%d SCO=%u; disconnect bounded flight",
                 total, cursor, pending_pcm, gate.in_flight, gate.congested, link.state);
-            dsp_stage1_invalidate();
             whisper_transport_invalidate();
             failed += pending_pcm; ++errors; total = cursor = pending_pcm = 0; trace_pending_clear();
             esp_spp_disconnect(gate.handle);
             portENTER_CRITICAL(&s_state_lock); audio_spp_close(&s_spp_gate, gate.handle); portEXIT_CRITICAL(&s_state_lock);
             gate.connected = false;
         }
-        if (!total && whisper_mode()) {
+        if (!total) {
             if(!whisper_transport_enabled()) {ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(10));continue;}
             mel_block_t block;
-            vad_block_t vad;
-            bool shadow=false, received=false;
-            /* Fair only between COMPLETE packets: two MEL then one shadow.
-             * No second flight and no prefetched packet survives invalidation. */
-            if(mel_burst>=2)shadow=vad_shadow_receive(&vad);
-            if(!shadow)received=whisper_transport_receive(&block,0);
-            if(!received&&!shadow)shadow=vad_shadow_receive(&vad);
-            if(shadow){
-                if(vad.flags==VAD_FLAG_EOS)++vad_eos_received;
-                if(!gate.connected||!same_peer||vad.peer_epoch!=peer_epoch){
-                    if(vad.flags==VAD_FLAG_EOS)++vad_eos_offline;
-                    shadow=false; /* discarded wire block is a gap, not a source reset */
-                }else{
-                    total=vad_packet(packet,sizeof(packet),&vad,s_boot_id);cursor=0;
-                    pending_pcm=0;pending_vad=true;pending_requires_peer=true;pending_eos=vad.flags==VAD_FLAG_EOS;
-                    packet_epoch=gate.epoch;packet_peer_epoch=vad.peer_epoch;mel_burst=0;
-                    flight_started=xTaskGetTickCount();
-                    audio_spp_watchdog_progress(&watchdog,flight_started*portTICK_PERIOD_MS);
-                }
-            }
+            bool received=whisper_transport_receive(&block,0);
             if(received&&block.flags==MEL_FLAG_EOS)++mel_eos_received;
             if(received&&(!gate.connected||!same_peer||block.peer_epoch!=peer_epoch)) {
                 if(block.flags==MEL_FLAG_EOS)++mel_eos_offline;
                 offline+=block.frames*80*2; received=false; /* keep the independent source frontend continuous */
             }
-            bool heartbeat=!received&&!shadow&&gate.connected&&xTaskGetTickCount()-last_tx>=pdMS_TO_TICKS(1000);
+            bool heartbeat=!received&&gate.connected&&xTaskGetTickCount()-last_tx>=pdMS_TO_TICKS(1000);
             if(heartbeat) block=(mel_block_t){.session=session,.peer_epoch=peer_epoch,.offset=offset,.flags=MEL_FLAG_HEARTBEAT,.codec=1};
             if(received||heartbeat) {
                 total=mel_packet(packet,sizeof(packet),&block,s_boot_id);cursor=0;
-                pending_pcm=block.frames*80*2;pending_vad=false;pending_eos=block.flags==MEL_FLAG_EOS;
+                pending_pcm=block.frames*80*2;pending_eos=block.flags==MEL_FLAG_EOS;
                 pending_requires_peer=block.flags!=MEL_FLAG_HEARTBEAT;
                 packet_epoch=gate.epoch;packet_peer_epoch=block.peer_epoch;flight_started=xTaskGetTickCount();
-                if(received&&mel_burst<2)++mel_burst;
                 audio_spp_watchdog_progress(&watchdog,flight_started*portTICK_PERIOD_MS);
             }
             if(!total)ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(10));
-        } else if (!total) {
-            audio_frame_t frame;
-            bool received = xQueueReceive(s_audio_queue, &frame, pdMS_TO_TICKS(10)) == pdTRUE;
-            if (received && !frame.flags) {
-                TickType_t started = xTaskGetTickCount();
-                audio_frame_t next;
-                while (frame.length < AUDIO_FRAME_BYTES) {
-                    TickType_t elapsed = xTaskGetTickCount() - started;
-                    if (elapsed >= pdMS_TO_TICKS(30) || xQueuePeek(s_audio_queue, &next, pdMS_TO_TICKS(30) - elapsed) != pdTRUE) break;
-                    if (!audio_frame_append(&frame, &next)) break;
-                    xQueueReceive(s_audio_queue, &next, 0);
-                }
-            }
-            if (received && (!gate.connected || !same_peer || frame.peer_epoch != peer_epoch)) {
-                dsp_stage1_invalidate();
-                offline += frame.length; received = false;
-            }
-            bool heartbeat = !received && gate.connected && xTaskGetTickCount() - last_tx >= pdMS_TO_TICKS(1000);
-            if (received || heartbeat) {
-                if (received) dsp_stage1_submit(&frame); /* once at wire-frame formation, not on partial retry */
-                if (heartbeat) frame = (audio_frame_t){.session=session, .sample_offset=offset, .flags=AUDIO_FLAG_HEARTBEAT};
-                memcpy(packet, "PCM1", 4); put32(packet + 4, s_boot_id); put32(packet + 8, frame.session);
-                put32(packet + 12, frame.sample_offset); put16(packet + 16, 8000); put16(packet + 18, frame.length);
-                put32(packet + 20, frame.flags); memcpy(packet + HEADER_BYTES, frame.pcm, frame.length);
-                total = HEADER_BYTES + frame.length; cursor = 0; pending_pcm = frame.length;
-                pending_requires_peer=frame.length!=0;
-                packet_epoch = gate.epoch; packet_peer_epoch = peer_epoch; flight_started = xTaskGetTickCount();
-                audio_spp_watchdog_progress(&watchdog, flight_started*portTICK_PERIOD_MS);
-            }
         }
         if (total) {
             portENTER_CRITICAL(&s_state_lock);
@@ -622,13 +300,12 @@ static void spp_stream_task(void *arg) {
             if(start) {
                 ++s_trace_seq;s_trace_total=total;s_trace_cursor=cursor;
                 s_trace_started=flight_started*portTICK_PERIOD_MS;
-                s_trace_wire=pending_vad?2:(whisper_mode()?1:0);
+                s_trace_wire=1;
                 trace_locked(SPP_T_SUBMIT,handle,0,total-cursor,true,false);
             }
             portEXIT_CRITICAL(&s_state_lock);
             if (!peer_safe) {
-                dsp_stage1_invalidate();
-                whisper_transport_invalidate();
+                    whisper_transport_invalidate();
                 failed += pending_pcm; ++errors; total = cursor = pending_pcm = 0; trace_pending_clear();
                 // A partial wire frame cannot be followed by another frame on this stream.
                 esp_spp_disconnect(handle);
@@ -655,12 +332,9 @@ static void spp_stream_task(void *arg) {
                 (unsigned long)esp_get_free_heap_size(), gate.connected, gate.congested, gate.in_flight);
             ESP_LOGI(TAG, "SPP pending wire=%u cursor=%u PCM=%u age_ms=%lu", total, cursor, pending_pcm,
                 total ? (unsigned long)((xTaskGetTickCount()-flight_started)*portTICK_PERIOD_MS) : 0);
-            if(whisper_mode())ESP_LOGI(TAG,"EOS MEL received=%lu sent=%lu offline=%lu; VAD received=%lu sent=%lu offline=%lu",
-                (unsigned long)mel_eos_received,(unsigned long)mel_eos_sent,(unsigned long)mel_eos_offline,
-                (unsigned long)vad_eos_received,(unsigned long)vad_eos_sent,(unsigned long)vad_eos_offline);
-            if(whisper_mode())ESP_LOGI(TAG,"VAD1 shadow_packets=%lu wire_bytes=%lu; gaps=UNKNOWN, MEL1 source unchanged",
-                (unsigned long)vad_packets,(unsigned long)vad_wire_bytes);
-            if(whisper_mode())ESP_LOGI(TAG,"MEL1 wire_completed=%lu frames_completed=%lu; completed is source-equivalent bytes, NOT received PCM waveform",
+            ESP_LOGI(TAG,"EOS MEL received=%lu sent=%lu offline=%lu",
+                (unsigned long)mel_eos_received,(unsigned long)mel_eos_sent,(unsigned long)mel_eos_offline);
+            ESP_LOGI(TAG,"MEL1 wire_completed=%lu frames_completed=%lu; completed is source-equivalent bytes, NOT received PCM waveform",
                 (unsigned long)sent_wire,(unsigned long)(sent/160));
             ESP_LOGI(TAG, "BT PCM callbacks=%lu zero_samples=%lu max_gap_us=%lu SCO=%u session=%lu inactive=%lu tx_pcm=%lu tx_empty=%lu",
                 (unsigned long)callbacks, (unsigned long)zeros, (unsigned long)max_gap, link.state,
@@ -693,7 +367,7 @@ static void spp_stream_task(void *arg) {
     }
 }
 
-/* ================= 3. Bluetooth HFP ================= */
+/* ================= Bluetooth HFP ================= */
 
 /* Audio entrante del telefono (contexto de tarea BT: debe ser rapido y no bloquear) */
 static void hf_incoming_audio_cb(const uint8_t *buf, uint32_t len)
@@ -894,22 +568,20 @@ static void bt_init(void)
                                                          hf_outgoing_audio_cb));
     ESP_ERROR_CHECK(esp_hf_client_init());
 
-    if (spp_transport_enabled()) {
-        ESP_ERROR_CHECK(esp_spp_register_callback(spp_event_cb));
-        esp_spp_cfg_t spp_cfg = {.mode=ESP_SPP_MODE_CB, .enable_l2cap_ertm=false, .tx_buffer_size=0};
-        ESP_ERROR_CHECK(esp_spp_enhanced_init(&spp_cfg));
-        ESP_LOGI(TAG, "SPP RFCOMM global L2CAP mode=BASIC (ERTM disabled), controlled shared-HFP channel trial");
-    }
+    ESP_ERROR_CHECK(esp_spp_register_callback(spp_event_cb));
+    esp_spp_cfg_t spp_cfg = {.mode=ESP_SPP_MODE_CB, .enable_l2cap_ertm=false, .tx_buffer_size=0};
+    ESP_ERROR_CHECK(esp_spp_enhanced_init(&spp_cfg));
+    ESP_LOGI(TAG, "SPP RFCOMM global L2CAP mode=BASIC (ERTM disabled), controlled shared-HFP channel trial");
 
     /* Visible y conectable para que el celular pueda emparejarse */
     ESP_ERROR_CHECK(esp_bt_gap_set_scan_mode(ESP_BT_CONNECTABLE, ESP_BT_GENERAL_DISCOVERABLE));
     ESP_LOGI(TAG, "Bluetooth listo. Visible como '%s'", BT_DEVICE_NAME);
 }
 
-/* ================= 4. Main ================= */
+/* ================= Main ================= */
 void app_main(void)
 {
-    /* NVS: necesario para Wi-Fi y Bluetooth */
+    /* NVS: required by Bluetooth */
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
@@ -919,37 +591,24 @@ void app_main(void)
     s_boot_id = esp_random();
     s_audio_queue = xQueueCreate(AUDIO_QUEUE_FRAMES, sizeof(audio_frame_t));
     if (!s_audio_queue) { ESP_LOGE(TAG, "Sin memoria para audio"); return; }
-    if(!whisper_mode())dsp_stage1_start(); /* distinct legacy diagnostic contract */
     /* Start consumer before callbacks can produce audio. */
-    if (xTaskCreatePinnedToCore(spp_transport_enabled() ? spp_stream_task : udp_stream_task, "audio_core1", whisper_mode()?6144:4096, NULL, 5, &s_audio_owner, 1) != pdPASS) {
+    if (xTaskCreatePinnedToCore(spp_stream_task, "audio_core1", 6144, NULL, 5, &s_audio_owner, 1) != pdPASS) {
         ESP_LOGE(TAG, "No se pudo iniciar audio core 1"); return;
     }
-    if(whisper_mode()&&!whisper_transport_start(s_audio_queue,s_audio_owner,s_boot_id)) {
-        ESP_LOGE(TAG,"MEL1 initialization failed: BT link remains available, no mislabeled PCM fallback");
+    if(!whisper_transport_start(s_audio_queue,s_audio_owner)) {
+        ESP_LOGE(TAG,"MEL1 initialization failed: BT link remains available, no PCM fallback");
     }
 
-    /* Bluetooth primero (necesita bloque grande de RAM contigua), luego Wi-Fi */
-    /* Static metadata storage needs no heap and captures early BT events.
+    /* Bluetooth needs large contiguous RAM blocks first.
+     * Static metadata storage needs no heap and captures early BT events.
      * Allocate the UART task only AFTER Bluetooth's large contiguous blocks. */
-    portENTER_CRITICAL(&s_state_lock);s_trace_enabled=spp_transport_enabled();portEXIT_CRITICAL(&s_state_lock);
+    portENTER_CRITICAL(&s_state_lock);s_trace_enabled=true;portEXIT_CRITICAL(&s_state_lock);
     bt_init();
-    if(spp_transport_enabled() && xTaskCreatePinnedToCore(spp_trace_task,"spp_trace",3072,NULL,1,NULL,1)!=pdPASS) {
+    if(xTaskCreatePinnedToCore(spp_trace_task,"spp_trace",3072,NULL,1,NULL,1)!=pdPASS) {
         portENTER_CRITICAL(&s_state_lock);s_trace_enabled=false;portEXIT_CRITICAL(&s_state_lock);
         ESP_LOGW(TAG,"SPP_TRACE disabled: task allocation failed; transport unchanged; early metadata not emitted");
     }
-#ifdef CONFIG_AUDIO_DIAGNOSTIC_BT_ONLY
-    const bool bt_only = true;
-#else
-    const bool bt_only = false;
-#endif
-    if (bt_only) {
-        ESP_LOGW(TAG, "DIAGNOSTIC BT ONLY: Wi-Fi NOT initialized; no app audio recording. Restore normal firmware after test.");
-    } else if (spp_transport_enabled()) {
-        ESP_LOGI(TAG, "NORMAL SPP: Wi-Fi NOT initialized; paired phone receives %s over RFCOMM",whisper_mode()?"MEL1 features":"PCM1");
-    } else wifi_init();
-
-    /* Bluetooth core 0; Wi-Fi and the copied PCM owner core 1. */
-
-
+    /* Bluetooth core 0; the copied PCM owner and MEL1 frontend core 1. */
+    ESP_LOGI(TAG, "SPP: Wi-Fi NOT initialized; paired phone receives MEL1 features over RFCOMM");
     ESP_LOGI(TAG, "Listo. Empareja el celular con '%s' y haz una llamada.", BT_DEVICE_NAME);
 }

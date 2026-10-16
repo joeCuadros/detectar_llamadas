@@ -1,11 +1,9 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
-#include <errno.h>
 #include <string.h>
 #define AUDIO_FRAME_BYTES 480
 #define AUDIO_FLAG_EOS 1u
-#define AUDIO_FLAG_HEARTBEAT 2u
 
 typedef struct {
     uint32_t session, sample_offset, peer_epoch;
@@ -23,15 +21,6 @@ static inline bool audio_credit_take(uint32_t *credit, bool active, uint32_t req
     *credit -= requested;
     return true;
 }
-static inline bool audio_frame_append(audio_frame_t *batch, const audio_frame_t *next) {
-    if (batch->flags || next->flags || batch->peer_epoch != next->peer_epoch || batch->session != next->session ||
-        next->sample_offset != batch->sample_offset + batch->length / 2 ||
-        batch->length + next->length > AUDIO_FRAME_BYTES) return false;
-    memcpy(batch->pcm + batch->length, next->pcm, next->length);
-    batch->length += next->length;
-    return true;
-}
-
 /* Call under the state lock. SDK events carry the connection handle; API
  * returns also carry our epoch so a reconnect cannot clear a newer flight. */
 typedef struct {
@@ -84,14 +73,6 @@ static inline audio_spp_timeout_t audio_spp_watchdog_poll(audio_spp_watchdog_t *
     if (elapsed >= 10000) return AUDIO_SPP_CLOSE;
     if (elapsed >= 3000 && !w->warned) { w->warned = true; return AUDIO_SPP_WARN; }
     return AUDIO_SPP_WAIT;
-}
-
-/* Three total attempts; backoff runs only on audio core 1, never in BT callback. */
-static inline bool audio_send_transient(int error) {
-    return error == ENOMEM || error == ENOBUFS || error == EAGAIN || error == EWOULDBLOCK;
-}
-static inline bool audio_send_retry(int error, unsigned attempts) {
-    return attempts < 3 && audio_send_transient(error);
 }
 
 /* Matches public HFP client states: 0 disconnected,1 connecting,2 CVSD,3 mSBC. */
