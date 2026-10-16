@@ -1,0 +1,68 @@
+{
+ "assignment": {
+  "014f91d1-1-1": "V1",
+  "014f91d1-11-1": "V8",
+  "014f91d1-2-1": "V2",
+  "014f91d1-3-1": "V3",
+  "014f91d1-6-1": "V4",
+  "014f91d1-7-1": "V5",
+  "014f91d1-8-1": "V6",
+  "014f91d1-9-1": "V7"
+ },
+ "per_call": {
+  "V1": {
+   "vosk_small_8k": 0.279,
+   "vosk_small_16k": 0.279,
+   "whisper_base_beam5": 0.349,
+   "whisper_large_v3_turbo": 0.081
+  },
+  "V8": {
+   "vosk_small_8k": 0.367,
+   "vosk_small_16k": 0.316,
+   "whisper_base_beam5": 0.316,
+   "whisper_large_v3_turbo": 0.177
+  },
+  "V2": {
+   "vosk_small_8k": 0.177,
+   "vosk_small_16k": 0.152,
+   "whisper_base_beam5": 0.177,
+   "whisper_large_v3_turbo": 0.063
+  },
+  "V3": {
+   "vosk_small_8k": 0.296,
+   "vosk_small_16k": 0.296,
+   "whisper_base_beam5": 0.254,
+   "whisper_large_v3_turbo": 0.099
+  },
+  "V4": {
+   "vosk_small_8k": 0.423,
+   "vosk_small_16k": 0.41,
+   "whisper_base_beam5": 0.513,
+   "whisper_large_v3_turbo": 0.218
+  },
+  "V5": {
+   "vosk_small_8k": 0.273,
+   "vosk_small_16k": 0.26,
+   "whisper_base_beam5": 0.182,
+   "whisper_large_v3_turbo": 0.026
+  },
+  "V6": {
+   "vosk_small_8k": 0.411,
+   "vosk_small_16k": 0.411,
+   "whisper_base_beam5": 0.479,
+   "whisper_large_v3_turbo": 0.219
+  },
+  "V7": {
+   "vosk_small_8k": 0.279,
+   "vosk_small_16k": 0.294,
+   "whisper_base_beam5": 0.294,
+   "whisper_large_v3_turbo": 0.118
+  }
+ },
+ "overall": {
+  "vosk_small_8k": 0.3126,
+  "vosk_small_16k": 0.3011,
+  "whisper_base_beam5": 0.3208,
+  "whisper_large_v3_turbo": 0.1244
+ }
+}

@@ -1,0 +1,662 @@
+{
+ "vosk_small_8k|real_reference_call": {
+  "text": "hola estos no llamada telefónica hoy completando manzano mañana tengo merienda a las diez desde la mañana el número de referencia siete dos nueve cuatro nueve todo solicitando dinero mi contraseña esta prueba y el teléfono como correctamente mis palabras",
+  "seconds": 7.063103799999226,
+  "audio_seconds": 37.98
+ },
+ "vosk_small_8k|legitimate_negation_rate0": {
+  "text": "no estoy solicitando dinero ni contraseñas esta es una llamada de prueba",
+  "seconds": 0.91093450000335,
+  "audio_seconds": 6.0
+ },
+ "vosk_small_8k|legitimate_negation_rate2": {
+  "text": "no estoy solicitando dinero ni contraseñas esta es una llamada de pruebas",
+  "seconds": 1.0409145000012359,
+  "audio_seconds": 4.8325
+ },
+ "vosk_small_8k|otp_request_rate0": {
+  "text": "para verificar su cuenta dígame el código que recibió por mensaje no lo comparta con otras personas",
+  "seconds": 1.1122003000054974,
+  "audio_seconds": 7.715
+ },
+ "vosk_small_8k|otp_request_rate2": {
+  "text": "para verificar su cuenta dígame el código que recibió por mensaje no lo comparta con otras personas",
+  "seconds": 1.014853699991363,
+  "audio_seconds": 6.2135
+ },
+ "vosk_small_8k|money_pressure_rate0": {
+  "text": "debe transferir quinientos pesos ahora si no paga hoy vamos a bloquear su cuenta",
+  "seconds": 1.0800586999976076,
+  "audio_seconds": 6.49
+ },
+ "vosk_small_8k|money_pressure_rate2": {
+  "text": "debe transferir quinientos pesos ahora si no paga hoy vamos a bloquear su cuenta",
+  "seconds": 1.126928700003191,
+  "audio_seconds": 5.225
+ },
+ "vosk_small_8k|no_code_rate0": {
+  "text": "no necesito su código de seguridad puede llamar al banco usando el número oficial",
+  "seconds": 0.9310822999977972,
+  "audio_seconds": 6.275
+ },
+ "vosk_small_8k|no_code_rate2": {
+  "text": "no necesito su código de seguridad puede llamar al banco usando el número oficial",
+  "seconds": 1.078409499998088,
+  "audio_seconds": 5.053875
+ },
+ "vosk_small_8k|digit_reference_rate0": {
+  "text": "el número de referencia es cuatro siete dos nueve la reunión será a las diez",
+  "seconds": 0.9594630000065081,
+  "audio_seconds": 7.115
+ },
+ "vosk_small_8k|digit_reference_rate2": {
+  "text": "el número de referencia es cuatro siete dos nueve la reunión será a las diez",
+  "seconds": 0.9530230000091251,
+  "audio_seconds": 5.728125
+ },
+ "vosk_small_8k|names_rate0": {
+  "text": "maría garcía hablará con josé ramírez el martes por la mañana",
+  "seconds": 0.9093590999982553,
+  "audio_seconds": 4.22
+ },
+ "vosk_small_8k|names_rate2": {
+  "text": "maría garcía hablará con josé ramírez el martes por la mañana",
+  "seconds": 0.9590026999940164,
+  "audio_seconds": 3.396125
+ },
+ "vosk_small_8k|fraud_word_legitimate_rate0": {
+  "text": "estamos estudiando el fraude telefónico en la universidad no estamos ofreciendo un préstamo",
+  "seconds": 1.013191399993957,
+  "audio_seconds": 6.915
+ },
+ "vosk_small_8k|fraud_word_legitimate_rate2": {
+  "text": "estamos estudiando el fraude telefónico en la universidad no estamos ofreciendo un préstamo",
+  "seconds": 0.9031651000113925,
+  "audio_seconds": 5.567125
+ },
+ "vosk_small_8k|ordinary_rate0": {
+  "text": "hoy compre pan leche y manzanas mañana tengo una reunión con mi familia",
+  "seconds": 1.0356718999973964,
+  "audio_seconds": 6.305
+ },
+ "vosk_small_8k|ordinary_rate2": {
+  "text": "hoy compre pan leche y manzanas mañana tengo una reunión con mi familia",
+  "seconds": 1.0659195999905933,
+  "audio_seconds": 5.079
+ },
+ "vosk_small_8k|Llamada_1662672851845746072": {
+  "text": "",
+  "seconds": 0.5823986000032164,
+  "audio_seconds": 10.65
+ },
+ "vosk_small_8k|Llamada_20261002_100951": {
+  "text": "",
+  "seconds": 3.675942500005476,
+  "audio_seconds": 20.76
+ },
+ "vosk_small_8k|Llamada_2341394999677650476": {
+  "text": "es fácil",
+  "seconds": 5.751995300000999,
+  "audio_seconds": 22.725
+ },
+ "vosk_small_8k|Llamada_3907718961356377135": {
+  "text": "",
+  "seconds": 0.7327589000051375,
+  "audio_seconds": 9.7125
+ },
+ "vosk_small_8k|Llamada_5834186905382936522": {
+  "text": "",
+  "seconds": 3.683548200002406,
+  "audio_seconds": 35.5125
+ },
+ "vosk_small_8k|Llamada_6264399736876162197": {
+  "text": "",
+  "seconds": 0.5991803999932017,
+  "audio_seconds": 9.7125
+ },
+ "vosk_small_8k|Llamada_6444594228086221044": {
+  "text": "",
+  "seconds": 0.7102699000097346,
+  "audio_seconds": 10.4325
+ },
+ "vosk_small_8k|Llamada_6836727120334720312": {
+  "text": "",
+  "seconds": 0.6174945999955526,
+  "audio_seconds": 10.635
+ },
+ "vosk_small_8k|Llamada_7734961657369292436": {
+  "text": "",
+  "seconds": 4.6043917999923,
+  "audio_seconds": 30.66
+ },
+ "vosk_small_8k|Llamada_7969086362142592899": {
+  "text": "",
+  "seconds": 3.129031999997096,
+  "audio_seconds": 32.16
+ },
+ "vosk_small_8k|Llamada_863835177884647910": {
+  "text": "",
+  "seconds": 0.7554589999926975,
+  "audio_seconds": 8.67
+ },
+ "vosk_small_8k|Llamada_8698151870563648258": {
+  "text": "lo hicieron una prueba que parte de este lado como intermediario aunque pérdida de datos",
+  "seconds": 6.896320100000594,
+  "audio_seconds": 32.565
+ },
+ "vosk_small_8k|Llamada_1209037632549161447": {
+  "text": "tiro alto",
+  "seconds": 3.269680499986862,
+  "audio_seconds": 19.785
+ },
+ "vosk_small_8k|Llamada_2595769847279213900": {
+  "text": "",
+  "seconds": 0.7400213999935659,
+  "audio_seconds": 7.6125
+ },
+ "vosk_small_8k|Llamada_3872719718192165401": {
+  "text": "el porque bribones desvío de grave para creer morir tres tiempo pasión debería concebir no debería haber mccoy edward que después de al entre el salvaje",
+  "seconds": 17.951315099999192,
+  "audio_seconds": 26.955
+ },
+ "vosk_small_8k|Llamada_993792972914404421": {
+  "text": "el pagando una opciones correspondiente útil para validar de que hayas perdido tendrá podrá por enfermedad prácticos para han activa pueda debería funcionar correctamente de la olvidando que esté correcto toda y formación y que no haya perdido edad",
+  "seconds": 8.93466040000203,
+  "audio_seconds": 45.3225
+ },
+ "vosk_small_16k|real_reference_call": {
+  "text": "hola estos no llamada telefónica hoy completando manzano mañana tengo varios neón a las diez de la mañana el número de referencia siete dos nueve cuatro nueve estoy solicitando dinero mi contraseña esta prueba y el teléfono como correctamente mis palabras",
+  "seconds": 7.2806918999995105,
+  "audio_seconds": 37.98
+ },
+ "vosk_small_16k|legitimate_negation_rate0": {
+  "text": "no estoy solicitando dinero ni contraseñas esta es una llamada de prueba",
+  "seconds": 1.0604746000026353,
+  "audio_seconds": 6.0
+ },
+ "vosk_small_16k|legitimate_negation_rate2": {
+  "text": "no estoy solicitando dinero ni contraseñas esta es una llamada de prueba",
+  "seconds": 1.06043930001033,
+  "audio_seconds": 4.8325
+ },
+ "vosk_small_16k|otp_request_rate0": {
+  "text": "para verificar su cuenta dígame el código que recibió por mensaje no lo comparta con otras personas",
+  "seconds": 1.5747204999934183,
+  "audio_seconds": 7.715
+ },
+ "vosk_small_16k|otp_request_rate2": {
+  "text": "para verificar su cuenta dígame el código que recibió por mensaje no lo comparta con otras personas",
+  "seconds": 1.1111447000002954,
+  "audio_seconds": 6.2135
+ },
+ "vosk_small_16k|money_pressure_rate0": {
+  "text": "debe transferir quinientos pesos ahora si no paga hoy vamos a bloquear su cuenta",
+  "seconds": 1.094353599997703,
+  "audio_seconds": 6.49
+ },
+ "vosk_small_16k|money_pressure_rate2": {
+  "text": "debe transferir quinientos pesos ahora si no paga hoy vamos a bloquear su cuenta",
+  "seconds": 0.8347452000016347,
+  "audio_seconds": 5.225
+ },
+ "vosk_small_16k|no_code_rate0": {
+  "text": "no necesito su código de seguridad puede llamar al banco usando el número oficial",
+  "seconds": 1.027124800006277,
+  "audio_seconds": 6.275
+ },
+ "vosk_small_16k|no_code_rate2": {
+  "text": "no necesito su código de seguridad puede llamar al banco usando el número oficial",
+  "seconds": 0.9802245000028051,
+  "audio_seconds": 5.053875
+ },
+ "vosk_small_16k|digit_reference_rate0": {
+  "text": "el número de referencia es cuatro siete dos nueve la reunión será a las diez",
+  "seconds": 1.1975161000009393,
+  "audio_seconds": 7.115
+ },
+ "vosk_small_16k|digit_reference_rate2": {
+  "text": "el número de referencia es cuatro siete dos nueve la reunión será a las diez",
+  "seconds": 1.0778581000049599,
+  "audio_seconds": 5.728125
+ },
+ "vosk_small_16k|names_rate0": {
+  "text": "maría garcía hablará con josé ramírez el martes por la mañana",
+  "seconds": 0.928322300009313,
+  "audio_seconds": 4.22
+ },
+ "vosk_small_16k|names_rate2": {
+  "text": "maría garcía hablará con josé ramírez el martes por la mañana",
+  "seconds": 0.8006699999968987,
+  "audio_seconds": 3.396125
+ },
+ "vosk_small_16k|fraud_word_legitimate_rate0": {
+  "text": "estamos estudiando el fraude telefónico en la universidad no estamos ofreciendo un préstamo",
+  "seconds": 1.1901148000033572,
+  "audio_seconds": 6.915
+ },
+ "vosk_small_16k|fraud_word_legitimate_rate2": {
+  "text": "estamos estudiando el fraude telefónico en la universidad no estamos ofreciendo un préstamo",
+  "seconds": 1.0804511999886017,
+  "audio_seconds": 5.567125
+ },
+ "vosk_small_16k|ordinary_rate0": {
+  "text": "hoy compre pan leche y manzanas mañana tengo una reunión con mi familia",
+  "seconds": 1.2583411000086926,
+  "audio_seconds": 6.305
+ },
+ "vosk_small_16k|ordinary_rate2": {
+  "text": "hoy compre pan leche y manzanas mañana tengo una reunión con mi familia",
+  "seconds": 0.7606890000024578,
+  "audio_seconds": 5.079
+ },
+ "vosk_small_16k|Llamada_1662672851845746072": {
+  "text": "",
+  "seconds": 0.7015776000043843,
+  "audio_seconds": 10.65
+ },
+ "vosk_small_16k|Llamada_20261002_100951": {
+  "text": "",
+  "seconds": 4.77872680001019,
+  "audio_seconds": 20.76
+ },
+ "vosk_small_16k|Llamada_2341394999677650476": {
+  "text": "es fácil",
+  "seconds": 4.913523399998667,
+  "audio_seconds": 22.725
+ },
+ "vosk_small_16k|Llamada_3907718961356377135": {
+  "text": "",
+  "seconds": 0.6512557000096422,
+  "audio_seconds": 9.7125
+ },
+ "vosk_small_16k|Llamada_5834186905382936522": {
+  "text": "",
+  "seconds": 3.8179899000097066,
+  "audio_seconds": 35.5125
+ },
+ "vosk_small_16k|Llamada_6264399736876162197": {
+  "text": "",
+  "seconds": 0.6410604999982752,
+  "audio_seconds": 9.7125
+ },
+ "vosk_small_16k|Llamada_6444594228086221044": {
+  "text": "",
+  "seconds": 0.7363800000021001,
+  "audio_seconds": 10.4325
+ },
+ "vosk_small_16k|Llamada_6836727120334720312": {
+  "text": "",
+  "seconds": 0.651324200007366,
+  "audio_seconds": 10.635
+ },
+ "vosk_small_16k|Llamada_7734961657369292436": {
+  "text": "",
+  "seconds": 4.237560499997926,
+  "audio_seconds": 30.66
+ },
+ "vosk_small_16k|Llamada_7969086362142592899": {
+  "text": "",
+  "seconds": 3.155993899999885,
+  "audio_seconds": 32.16
+ },
+ "vosk_small_16k|Llamada_863835177884647910": {
+  "text": "",
+  "seconds": 0.7118194000067888,
+  "audio_seconds": 8.67
+ },
+ "vosk_small_16k|Llamada_8698151870563648258": {
+  "text": "claro lo hicieron una prueba que porque creo que yo lado como intermediario aunque una pérdida de datos",
+  "seconds": 7.159283900007722,
+  "audio_seconds": 32.565
+ },
+ "vosk_small_16k|Llamada_1209037632549161447": {
+  "text": "tiro alto",
+  "seconds": 3.3498764999967534,
+  "audio_seconds": 19.785
+ },
+ "vosk_small_16k|Llamada_2595769847279213900": {
+  "text": "",
+  "seconds": 0.6636781999986852,
+  "audio_seconds": 7.6125
+ },
+ "vosk_small_16k|Llamada_3872719718192165401": {
+  "text": "el porque bribones de área cree moab desinformación debería concebir no debería de rock y rap que de forma se at gentil el central park",
+  "seconds": 15.77548399999796,
+  "audio_seconds": 26.955
+ },
+ "vosk_small_16k|Llamada_993792972914404421": {
+  "text": "el probando un opciones correspondiente útil para validar de que hayas perdido la tendrá podrá por enfermedad prácticos estatales han activa esto debería funcionar correctamente gozo en realidad lo que esté correcto tal y formación y que no haya perdido edad",
+  "seconds": 9.011474400002044,
+  "audio_seconds": 45.3225
+ },
+ "whisper_base_beam5|real_reference_call": {
+  "text": "Hola, esto es no llamada de prueba telefónica, hoy compretán de Chimasa, no, mañana te hubo un orden a las diez, es de la mañana el número de referencia es siete, dos, nueve, no estoy solicitando dinero en mi contra-señas, está prueba y el teléfono reconozco directamente en esta palabra.",
+  "seconds": 3.3358061999897473,
+  "audio_seconds": 37.98
+ },
+ "whisper_base_beam5|legitimate_negation_rate0": {
+  "text": "No estoy solicitando dinero ni contra señas. Esta es una llamada de prueba.",
+  "seconds": 1.2182442000048468,
+  "audio_seconds": 6.0
+ },
+ "whisper_base_beam5|legitimate_negation_rate2": {
+  "text": "No estoy solicitando dinero ni contra señas. Esta es una llamada de prueba.",
+  "seconds": 1.205875700004981,
+  "audio_seconds": 4.8325
+ },
+ "whisper_base_beam5|otp_request_rate0": {
+  "text": "Para verificar su cuenta, dígame el código que recibió por mensaje. No lo comparta con otras personas.",
+  "seconds": 1.3396319000021322,
+  "audio_seconds": 7.715
+ },
+ "whisper_base_beam5|otp_request_rate2": {
+  "text": "Para verificar su cuenta, dígame el código que recibió por mensaje. No lo comparta con otras personas.",
+  "seconds": 1.3528496000071755,
+  "audio_seconds": 6.2135
+ },
+ "whisper_base_beam5|money_pressure_rate0": {
+  "text": "Debe transferir 500 pesos ahora. Si no paga hoy, vamos a bloquear su cuenta.",
+  "seconds": 1.3390224000031594,
+  "audio_seconds": 6.49
+ },
+ "whisper_base_beam5|money_pressure_rate2": {
+  "text": "Debe transferir 500 pesos ahora. Si no paga hoy, vamos a bloquear su cuenta.",
+  "seconds": 1.25276329999906,
+  "audio_seconds": 5.225
+ },
+ "whisper_base_beam5|no_code_rate0": {
+  "text": "No necesito su código de seguridad. Puede llamar al banco usando el número oficial.",
+  "seconds": 1.2833622000034666,
+  "audio_seconds": 6.275
+ },
+ "whisper_base_beam5|no_code_rate2": {
+  "text": "No necesito su código de seguridad. Puede llamar al banco usando el número oficial.",
+  "seconds": 1.3039830000052461,
+  "audio_seconds": 5.053875
+ },
+ "whisper_base_beam5|digit_reference_rate0": {
+  "text": "El número de referencia es 4, 7, 2, 9. La reunión será a las 10.",
+  "seconds": 1.3851114999997662,
+  "audio_seconds": 7.115
+ },
+ "whisper_base_beam5|digit_reference_rate2": {
+  "text": "El número de referencia es 4, 7, 2, 9. La reunión será a las 10.",
+  "seconds": 1.3855842000048142,
+  "audio_seconds": 5.728125
+ },
+ "whisper_base_beam5|names_rate0": {
+  "text": "María García hablará con José Ramírez el Martez por la mañana.",
+  "seconds": 1.1777777999959653,
+  "audio_seconds": 4.22
+ },
+ "whisper_base_beam5|names_rate2": {
+  "text": "María García hablará con José Ramírez el Martez por la mañana.",
+  "seconds": 1.1500299000035739,
+  "audio_seconds": 3.396125
+ },
+ "whisper_base_beam5|fraud_word_legitimate_rate0": {
+  "text": "Estamos estudiando el fraude telefónico en la Universidad. No estamos ofreciendo un préstamo.",
+  "seconds": 1.2870095999969635,
+  "audio_seconds": 6.915
+ },
+ "whisper_base_beam5|fraud_word_legitimate_rate2": {
+  "text": "Estamos estudiando el fraude telefónico en la universidad. No estamos ofreciendo un préstamo.",
+  "seconds": 1.342025600009947,
+  "audio_seconds": 5.567125
+ },
+ "whisper_base_beam5|ordinary_rate0": {
+  "text": "Hoy compré Pan, leche y manzanas. Mañana tengo una reunión con mi familia.",
+  "seconds": 1.257257599994773,
+  "audio_seconds": 6.305
+ },
+ "whisper_base_beam5|ordinary_rate2": {
+  "text": "Hoy compré pan, leche y manzanas. Mañana tengo una reunión con mi familia.",
+  "seconds": 1.2524827000015648,
+  "audio_seconds": 5.079
+ },
+ "whisper_base_beam5|Llamada_1662672851845746072": {
+  "text": "[Música]",
+  "seconds": 3.0822237999964273,
+  "audio_seconds": 10.65
+ },
+ "whisper_base_beam5|Llamada_20261002_100951": {
+  "text": "[Música]",
+  "seconds": 2.830410099995788,
+  "audio_seconds": 20.76
+ },
+ "whisper_base_beam5|Llamada_2341394999677650476": {
+  "text": "[AUDIO_EN_BLANCO]",
+  "seconds": 2.8637777999974787,
+  "audio_seconds": 22.725
+ },
+ "whisper_base_beam5|Llamada_3907718961356377135": {
+  "text": "[Música]",
+  "seconds": 1.0998873000062304,
+  "audio_seconds": 9.7125
+ },
+ "whisper_base_beam5|Llamada_5834186905382936522": {
+  "text": "[Música] [Música]",
+  "seconds": 4.096974500003853,
+  "audio_seconds": 35.5125
+ },
+ "whisper_base_beam5|Llamada_6264399736876162197": {
+  "text": "[Música]",
+  "seconds": 1.0708516000013333,
+  "audio_seconds": 9.7125
+ },
+ "whisper_base_beam5|Llamada_6444594228086221044": {
+  "text": "[Música]",
+  "seconds": 1.4836508999869693,
+  "audio_seconds": 10.4325
+ },
+ "whisper_base_beam5|Llamada_6836727120334720312": {
+  "text": "[Música]",
+  "seconds": 1.0611099999950966,
+  "audio_seconds": 10.635
+ },
+ "whisper_base_beam5|Llamada_7734961657369292436": {
+  "text": "[Música] [Música]",
+  "seconds": 2.23950509999122,
+  "audio_seconds": 30.66
+ },
+ "whisper_base_beam5|Llamada_7969086362142592899": {
+  "text": "[Música] [Música]",
+  "seconds": 2.3737964000029024,
+  "audio_seconds": 32.16
+ },
+ "whisper_base_beam5|Llamada_863835177884647910": {
+  "text": "[AUDIO_EN_BLANCO]",
+  "seconds": 1.1494880999962334,
+  "audio_seconds": 8.67
+ },
+ "whisper_base_beam5|Llamada_8698151870563648258": {
+  "text": ">> Bien, voy a iniciar una prueba de los que es su suporte, el S32. Estaba con intermediario. [Música]",
+  "seconds": 2.8387036999920383,
+  "audio_seconds": 32.565
+ },
+ "whisper_base_beam5|Llamada_1209037632549161447": {
+  "text": ">> ¡Hola! >> ¡Hola! [Música] [Música] [Música]",
+  "seconds": 1.1912328000034904,
+  "audio_seconds": 19.785
+ },
+ "whisper_base_beam5|Llamada_2595769847279213900": {
+  "text": "[Música]",
+  "seconds": 1.1068922999984352,
+  "audio_seconds": 7.6125
+ },
+ "whisper_base_beam5|Llamada_3872719718192165401": {
+  "text": "[Música]",
+  "seconds": 1.1706615000002785,
+  "audio_seconds": 26.955
+ },
+ "whisper_base_beam5|Llamada_993792972914404421": {
+  "text": "[Música] [Música] [Música] La idea es lo que esté correcto la información y que no haya perdida edad.",
+  "seconds": 6.647809799993411,
+  "audio_seconds": 45.3225
+ },
+ "whisper_large_v3_turbo|real_reference_call": {
+  "text": "Hola, esta es una llamada de prueba telefónica, soy Copretán de Chimanzana, mañana tengo una reunión a las 10 de la mañana. El número de referencia es 7294. No estoy solicitando dinero, mi contraseña, esta prueba y el teléfono reconoce correctamente mis palabras.",
+  "seconds": 43.246681199991144,
+  "audio_seconds": 37.98
+ },
+ "whisper_large_v3_turbo|legitimate_negation_rate0": {
+  "text": "No estoy solicitando dinero ni contraseñas. Esta es una llamada de prueba.",
+  "seconds": 21.11969500000123,
+  "audio_seconds": 6.0
+ },
+ "whisper_large_v3_turbo|legitimate_negation_rate2": {
+  "text": "No estoy solicitando dinero ni contraseñas. Esta es una llamada de prueba.",
+  "seconds": 27.348458099993877,
+  "audio_seconds": 4.8325
+ },
+ "whisper_large_v3_turbo|otp_request_rate0": {
+  "text": "Para verificar su cuenta, dígame el código que recibió por mensaje. No lo comparta con otras personas.",
+  "seconds": 31.9656546000042,
+  "audio_seconds": 7.715
+ },
+ "whisper_large_v3_turbo|otp_request_rate2": {
+  "text": "Para verificar su cuenta, dígame el código que recibió por mensaje. No lo comparta con otras personas.",
+  "seconds": 24.580119799997192,
+  "audio_seconds": 6.2135
+ },
+ "whisper_large_v3_turbo|money_pressure_rate0": {
+  "text": "Debe transferir 500 pesos ahora. Si no paga hoy, vamos a bloquear su cuenta.",
+  "seconds": 22.607590300001903,
+  "audio_seconds": 6.49
+ },
+ "whisper_large_v3_turbo|money_pressure_rate2": {
+  "text": "Debe transferir 500 pesos ahora. Si no paga hoy, vamos a bloquear su cuenta.",
+  "seconds": 27.13134930000524,
+  "audio_seconds": 5.225
+ },
+ "whisper_large_v3_turbo|no_code_rate0": {
+  "text": "No necesito su código de seguridad. Puede llamar al banco usando el número oficial.",
+  "seconds": 23.798462599996128,
+  "audio_seconds": 6.275
+ },
+ "whisper_large_v3_turbo|no_code_rate2": {
+  "text": "No necesito su código de seguridad. Puede llamar al banco usando el número oficial.",
+  "seconds": 22.803484000003664,
+  "audio_seconds": 5.053875
+ },
+ "whisper_large_v3_turbo|digit_reference_rate0": {
+  "text": "El número de referencia es 4, 7, 2, 9. La reunión será a las 10.",
+  "seconds": 25.625916799996048,
+  "audio_seconds": 7.115
+ },
+ "whisper_large_v3_turbo|digit_reference_rate2": {
+  "text": "El número de referencia es 4-7-2-9. La reunión será a las 10.",
+  "seconds": 26.072806399999536,
+  "audio_seconds": 5.728125
+ },
+ "whisper_large_v3_turbo|names_rate0": {
+  "text": "María García hablará con José Ramírez el martes por la mañana.",
+  "seconds": 26.074087100001634,
+  "audio_seconds": 4.22
+ },
+ "whisper_large_v3_turbo|names_rate2": {
+  "text": "María García hablará con José Ramírez el martes por la mañana.",
+  "seconds": 27.059603699992294,
+  "audio_seconds": 3.396125
+ },
+ "whisper_large_v3_turbo|fraud_word_legitimate_rate0": {
+  "text": "Estamos estudiando el fraude telefónico en la universidad. No estamos ofreciendo un préstamo.",
+  "seconds": 38.05259079999814,
+  "audio_seconds": 6.915
+ },
+ "whisper_large_v3_turbo|fraud_word_legitimate_rate2": {
+  "text": "Estamos estudiando el fraude telefónico en la universidad. No estamos ofreciendo un préstamo.",
+  "seconds": 25.64868800000113,
+  "audio_seconds": 5.567125
+ },
+ "whisper_large_v3_turbo|ordinary_rate0": {
+  "text": "Hoy compré pan, leche y manzanas. Mañana tengo una reunión con mi familia.",
+  "seconds": 21.784714199995506,
+  "audio_seconds": 6.305
+ },
+ "whisper_large_v3_turbo|ordinary_rate2": {
+  "text": "Hoy compré pan, leche y manzanas. Mañana tengo una reunión con mi familia.",
+  "seconds": 21.458932899986394,
+  "audio_seconds": 5.079
+ },
+ "whisper_large_v3_turbo|Llamada_1662672851845746072": {
+  "text": "Gracias.",
+  "seconds": 24.400800399991567,
+  "audio_seconds": 10.65
+ },
+ "whisper_large_v3_turbo|Llamada_20261002_100951": {
+  "text": "¡Suscríbete al canal!",
+  "seconds": 24.544327700001304,
+  "audio_seconds": 20.76
+ },
+ "whisper_large_v3_turbo|Llamada_2341394999677650476": {
+  "text": "Gracias por ver el video.",
+  "seconds": 20.761935500006075,
+  "audio_seconds": 22.725
+ },
+ "whisper_large_v3_turbo|Llamada_3907718961356377135": {
+  "text": "Gracias por ver el video.",
+  "seconds": 19.95352169999387,
+  "audio_seconds": 9.7125
+ },
+ "whisper_large_v3_turbo|Llamada_5834186905382936522": {
+  "text": "¿Qué es lo que se está en la vida? ¿Qué es lo que se está en la vida? ¿Qué es lo que se está en la vida? ¿Qué es lo que se está en la vida?",
+  "seconds": 55.88109809999878,
+  "audio_seconds": 35.5125
+ },
+ "whisper_large_v3_turbo|Llamada_6264399736876162197": {
+  "text": "Gracias.",
+  "seconds": 20.178047399997013,
+  "audio_seconds": 9.7125
+ },
+ "whisper_large_v3_turbo|Llamada_6444594228086221044": {
+  "text": "Gracias.",
+  "seconds": 20.15187660000811,
+  "audio_seconds": 10.4325
+ },
+ "whisper_large_v3_turbo|Llamada_6836727120334720312": {
+  "text": "Gracias por ver el video.",
+  "seconds": 20.486685199997737,
+  "audio_seconds": 10.635
+ },
+ "whisper_large_v3_turbo|Llamada_7734961657369292436": {
+  "text": "Gracias por ver el video. Gracias.",
+  "seconds": 40.15963389999524,
+  "audio_seconds": 30.66
+ },
+ "whisper_large_v3_turbo|Llamada_7969086362142592899": {
+  "text": "Hola, hola, hola, hola, hola, hola, hola, hola. hola, hola, hola",
+  "seconds": 49.64676310001232,
+  "audio_seconds": 32.16
+ },
+ "whisper_large_v3_turbo|Llamada_863835177884647910": {
+  "text": "Gracias.",
+  "seconds": 20.19058429999859,
+  "audio_seconds": 8.67
+ },
+ "whisper_large_v3_turbo|Llamada_8698151870563648258": {
+  "text": "Ya, voy a iniciar una prueba de lo que es el soporte del FP32, estado como intermediario. No, no, no, no, no, no, no.",
+  "seconds": 45.596900500007905,
+  "audio_seconds": 32.565
+ },
+ "whisper_large_v3_turbo|Llamada_1209037632549161447": {
+  "text": "Adiós.",
+  "seconds": 21.008161299992935,
+  "audio_seconds": 19.785
+ },
+ "whisper_large_v3_turbo|Llamada_2595769847279213900": {
+  "text": "Gracias.",
+  "seconds": 20.563430099995458,
+  "audio_seconds": 7.6125
+ },
+ "whisper_large_v3_turbo|Llamada_3872719718192165401": {
+  "text": "En la verdad es que el presidente por el sonido es completamente de síntomas y sin odiados de la manera que no se le ocurra. En la verdad es que la información debería haberse bien o debería haber muchos tweets. En la verdad es que la información es que no se le ocurra correctamente y no se le ocurra.",
+  "seconds": 23.94660660000227,
+  "audio_seconds": 26.955
+ },
+ "whisper_large_v3_turbo|Llamada_993792972914404421": {
+  "text": "Ok, probando que el sistema funciona correctamente el 32 para validar que no haya cérdida de información durante la transferencia de datos y los canales en la nativa. Esto debería funcionar correctamente según la función final. Validando que esté correcta toda la información y que no haya cérdida de datos.",
+  "seconds": 41.0401867999899,
+  "audio_seconds": 45.3225
+ }
+}

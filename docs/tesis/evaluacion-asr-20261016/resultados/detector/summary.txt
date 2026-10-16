@@ -1,0 +1,36 @@
+### reference
+  <system-out><![CDATA[=== Contextual fraud evaluation: D:/proyectos/proyecto/detectar_llamadas/firmware/build/vosk-eval-20261016/detector/reference.jsonl ===
+calls=8 fraud=4 benign=4
+[clean] recall=1,000 (4/4, HIGH=4) FPR=0,000 (0/4) meanFirstAlertFragment=2,25 (1-based; relative=0,60) benignWATCH=0
+[augmented(x5)] recall=1,000 (20/20, HIGH=18) FPR=0,050 (1/20) meanFirstAlertFragment=2,45 (1-based; relative=0,65) benignWATCH=2
+  false positives: {V7=1}
+per family (clean | augmented) — FRAUD: recall, BENIGN: alert rate
+### vosk_small_16k
+  <system-out><![CDATA[=== Contextual fraud evaluation: D:/proyectos/proyecto/detectar_llamadas/firmware/build/vosk-eval-20261016/detector/vosk_small_16k.jsonl ===
+calls=8 fraud=4 benign=4
+[clean] recall=1,000 (4/4, HIGH=4) FPR=0,000 (0/4) meanFirstAlertFragment=2,25 (1-based; relative=0,56) benignWATCH=0
+[augmented(x5)] recall=0,950 (19/20, HIGH=17) FPR=0,000 (0/20) meanFirstAlertFragment=2,84 (1-based; relative=0,71) benignWATCH=0
+  missed: {V4=1}
+per family (clean | augmented) — FRAUD: recall, BENIGN: alert rate
+### vosk_small_8k
+  <system-out><![CDATA[=== Contextual fraud evaluation: D:/proyectos/proyecto/detectar_llamadas/firmware/build/vosk-eval-20261016/detector/vosk_small_8k.jsonl ===
+calls=8 fraud=4 benign=4
+[clean] recall=1,000 (4/4, HIGH=3) FPR=0,000 (0/4) meanFirstAlertFragment=2,25 (1-based; relative=0,63) benignWATCH=0
+[augmented(x5)] recall=1,000 (20/20, HIGH=15) FPR=0,050 (1/20) meanFirstAlertFragment=2,55 (1-based; relative=0,71) benignWATCH=0
+  false positives: {V5=1}
+per family (clean | augmented) — FRAUD: recall, BENIGN: alert rate
+### whisper_base_beam5
+  <system-out><![CDATA[=== Contextual fraud evaluation: D:/proyectos/proyecto/detectar_llamadas/firmware/build/vosk-eval-20261016/detector/whisper_base_beam5.jsonl ===
+calls=8 fraud=4 benign=4
+[clean] recall=1,000 (4/4, HIGH=3) FPR=0,000 (0/4) meanFirstAlertFragment=2,25 (1-based; relative=0,63) benignWATCH=0
+[augmented(x5)] recall=0,950 (19/20, HIGH=14) FPR=0,050 (1/20) meanFirstAlertFragment=2,79 (1-based; relative=0,75) benignWATCH=0
+  missed: {V8=1}
+  false positives: {V1=1}
+per family (clean | augmented) — FRAUD: recall, BENIGN: alert rate
+### whisper_large_v3_turbo
+  <system-out><![CDATA[=== Contextual fraud evaluation: D:/proyectos/proyecto/detectar_llamadas/firmware/build/vosk-eval-20261016/detector/whisper_large_v3_turbo.jsonl ===
+calls=8 fraud=4 benign=4
+[clean] recall=1,000 (4/4, HIGH=4) FPR=0,000 (0/4) meanFirstAlertFragment=2,25 (1-based; relative=0,60) benignWATCH=0
+[augmented(x5)] recall=0,900 (18/20, HIGH=18) FPR=0,000 (0/20) meanFirstAlertFragment=2,56 (1-based; relative=0,67) benignWATCH=1
+  missed: {V4=2}
+per family (clean | augmented) — FRAUD: recall, BENIGN: alert rate

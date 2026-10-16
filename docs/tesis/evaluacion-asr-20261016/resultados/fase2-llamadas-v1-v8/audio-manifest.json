@@ -1,0 +1,111 @@
+{
+ "format": "REF1-PCM8k",
+ "source_rate": 8000,
+ "sample_format": "PCM16LE mono",
+ "valid_records": 58769,
+ "bad_records": 2,
+ "control_drops": 0,
+ "audio_not_published": "Raw call audio stays local (firmware/build/vosk-eval-20261016/calls-final); hashes allow verification.",
+ "sessions": {
+  "014f91d1-1-1": {
+   "script": "V1",
+   "seconds": 52.88,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-1-1-segment000.pcm": "09de1c4dc2c0191394a4d18b5507aa81690010c9f91085e697ec7d8f2fb78b24"
+   }
+  },
+  "014f91d1-2-1": {
+   "script": "V2",
+   "seconds": 65.71,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-2-1-segment000.pcm": "d9b6c8249ff7e9bf7da92bc726e28cbd4141e7b87f95534d0c5e1eefa76e2cd0"
+   }
+  },
+  "014f91d1-3-1": {
+   "script": "V3",
+   "seconds": 47.15,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-3-1-segment000.pcm": "7b3770740284cd1042cc7985e5a48dc8b6c167a556d4409421059bcb185102db"
+   }
+  },
+  "014f91d1-4-1": {
+   "script": "discarded (<20 s: failed or repeated call)",
+   "seconds": 2.42,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-4-1-segment000.pcm": "77d523ddb8e58c0a0a4e0e891bc65212035e4c3b1a8c6d29b2093e0e331143a5"
+   }
+  },
+  "014f91d1-5-1": {
+   "script": "discarded (<20 s: failed or repeated call)",
+   "seconds": 4.7,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-5-1-segment000.pcm": "8feb049bc48667819f7e88c81134da4fcef55d603a47f7b2c118b0a4eddd9090"
+   }
+  },
+  "014f91d1-6-1": {
+   "script": "V4",
+   "seconds": 49.63,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-6-1-segment000.pcm": "8f7deeb75726a696f2773361c9932a5ee803f7f6f707bfacc930e4dde8ba11f5"
+   }
+  },
+  "014f91d1-7-1": {
+   "script": "V5",
+   "seconds": 43.47,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-7-1-segment000.pcm": "11b6f2b3be0aa96fdb43d33b787fab69e7116c8382651622325207100cb85ece"
+   }
+  },
+  "014f91d1-8-1": {
+   "script": "V6",
+   "seconds": 67.37,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-8-1-segment000.pcm": "9a5da7e5534864640063d49562bfbc42067c7ae66d5601c42af9e5ce28e3722c"
+   }
+  },
+  "014f91d1-9-1": {
+   "script": "V7",
+   "seconds": 46.13,
+   "segments": 2,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-9-1-segment000.pcm": "4ef32331c02a34b40be49ef347c60b46e356ba1ed3f9249a04fa5485f01c8eaf",
+    "014f91d1-9-1-segment001.pcm": "05a9c2e35828f5734ee19ae2e7eb45c1abc407abddf6ef0467d7378987db1d44"
+   }
+  },
+  "014f91d1-10-1": {
+   "script": "discarded (<20 s: failed or repeated call)",
+   "seconds": 12.53,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-10-1-segment000.pcm": "2dab4804ba59d330df6ff6e8cd4c20943f012ed7250b035aa5cf8691dde96ea0"
+   }
+  },
+  "014f91d1-11-1": {
+   "script": "V8",
+   "seconds": 48.7,
+   "segments": 1,
+   "drops": 0,
+   "sha256": {
+    "014f91d1-11-1-segment000.pcm": "45eff17bf1d0d7dc5c07895e0cf991d8b027aeeb172d13151369915b82692a61"
+   }
+  }
+ }
+}

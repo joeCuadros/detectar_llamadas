@@ -1,0 +1,18 @@
+{
+ "vosk_small_8k|human": 0.4375,
+ "vosk_small_8k|tts": 0.0046,
+ "vosk_small_8k|real_vs_turbo": 0.8837,
+ "vosk_small_8k|rtf_host": 0.17,
+ "vosk_small_16k|human": 0.3958,
+ "vosk_small_16k|tts": 0.0,
+ "vosk_small_16k|real_vs_turbo": 0.8884,
+ "vosk_small_16k|rtf_host": 0.171,
+ "whisper_base_beam5|human": 0.4375,
+ "whisper_base_beam5|tts": 0.0275,
+ "whisper_base_beam5|real_vs_turbo": 0.9302,
+ "whisper_base_beam5|rtf_host": 0.172,
+ "whisper_large_v3_turbo|human": 0.3125,
+ "whisper_large_v3_turbo|tts": 0.0,
+ "whisper_large_v3_turbo|real_vs_turbo": 0.0,
+ "whisper_large_v3_turbo|rtf_host": 3.078
+}
