@@ -74,6 +74,11 @@ int main(void) {
     assert(mel_shift_for_backlog(350,1000)==1&&mel_shift_for_backlog(699,1000)==1);
     assert(mel_shift_for_backlog(700,1000)==2&&mel_shift_for_backlog(1000,1000)==2);
     assert(mel_shift_for_backlog(5,0)==2);
+    /* Overflow hysteresis: once a block is dropped, keep dropping until the ring drains below 50%. */
+    assert(!mel_overflow_keeps_dropping(false,1000,1000)&&!mel_overflow_keeps_dropping(false,0,1000));
+    assert(mel_overflow_keeps_dropping(true,1000,1000)&&mel_overflow_keeps_dropping(true,500,1000));
+    assert(!mel_overflow_keeps_dropping(true,499,1000)&&!mel_overflow_keeps_dropping(true,0,1000));
+    assert(mel_overflow_keeps_dropping(true,0,0));
     assert(mel_crc32(0,(const uint8_t*)"123456789",9)==0xcbf43926);
     crc=mel_crc32(0,(const uint8_t*)"1234",4);
     assert(mel_crc32(crc,(const uint8_t*)"56789",5)==0xcbf43926);
@@ -89,6 +94,6 @@ int main(void) {
     assert(mel_end_precedes_data(true,1,3,false,0,0));
     assert(mel_end_precedes_data(true,1,3,true,1,4)); /* never mix peers */
     assert(!mel_end_precedes_data(false,1,3,true,2,3));
-    printf("MEL1 Rice/raw lossless %u matrices, shift1/2 bounded %u, legacy bytes, golden, policy, truncation, bounds, CRC, EOS controls PASS\n",tests,lossy);
+    printf("MEL1 Rice/raw lossless %u matrices, shift1/2 bounded %u, legacy bytes, golden, policy, overflow hysteresis, truncation, bounds, CRC, EOS controls PASS\n",tests,lossy);
     return 0;
 }

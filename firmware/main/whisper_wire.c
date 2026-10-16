@@ -28,6 +28,9 @@ unsigned mel_shift_for_backlog(size_t used,size_t capacity) {
     if(used*100<capacity*MEL_SHIFT1_FILL_PCT)return 0;
     return used*100<capacity*MEL_SHIFT2_FILL_PCT?1:2;
 }
+bool mel_overflow_keeps_dropping(bool overflowing,size_t used,size_t capacity) {
+    return overflowing&&used*100>=capacity*MEL_OVERFLOW_RESUME_FILL_PCT;
+}
 bool mel_encode(mel_block_t *block,const uint8_t *q,unsigned frames) {return mel_encode_shift(block,q,frames,0);}
 bool mel_encode_shift(mel_block_t *block,const uint8_t *full,unsigned frames,unsigned shift) {
     if(!block||!full||!frames||frames>8||shift>MEL_MAX_SHIFT)return false;

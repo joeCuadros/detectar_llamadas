@@ -13,9 +13,12 @@
  * (compact header + codec bytes), so compressed blocks buy several seconds of
  * SPP congestion stalls (WhatsApp over 2.4 GHz) within the old 37.6 KB budget.
  * As the backlog fills, publish() switches codec3 to coarse quantization
- * (shift 1/2) instead of dropping frames; overflow still drops and restarts.
+ * (shift 1/2) instead of dropping frames. Overflow drops with hysteresis: after
+ * a failed enqueue every block is dropped until the ring drains below 50%, so a
+ * long stall costs one gap (one SEGMENT_START) instead of many micro-gaps.
+ * 48 KB leaves >=60 KB heap free during calls (idle heap was 79.9 KB at 36 KB).
  * EOS has separate reserved slots and is ordered after its queued session tail. */
-#define FEATURE_RING_BYTES (36*1024)
+#define FEATURE_RING_BYTES (48*1024)
 #define END_QUEUE_DEPTH 4
 typedef struct {uint32_t session,peer_epoch,offset;} end_t;
 typedef struct {uint32_t session,peer_epoch,offset;uint16_t frames,flags,length;uint8_t codec;} item_t;
@@ -29,11 +32,12 @@ typedef struct {
     void *held; /* consumer-only: item peeked by receive() while EOS goes first */
     size_t ring_used; /* item bytes in the ring, guarded by s_lock */
     TaskHandle_t owner;
-    uint32_t generation,seen_generation,dropped,errors,frames,max_us,codec_blocks,codec_max_us,end_dropped,end_queued,end_processed,end_published,invalidations,shift_blocks[3];
+    uint32_t generation,seen_generation,dropped,errors,frames,max_us,codec_blocks,codec_max_us,end_dropped,end_queued,end_processed,end_published,invalidations,overflow_episodes,shift_blocks[3];
     uint64_t sum_us;
     uint64_t codec_sum_us;
     TickType_t partial_started;
     bool start;
+    bool overflowing; /* producer-only: dropping until the ring drains (hysteresis) */
 } state_t;
 static state_t *s_state;
 static portMUX_TYPE s_lock=portMUX_INITIALIZER_UNLOCKED;
@@ -51,13 +55,20 @@ static uint32_t clock_us(void *context) {(void)context;return (uint32_t)esp_time
 static void publish(state_t *s) {
     if(!s->partial.frames)return;
     portENTER_CRITICAL(&s_lock);size_t used=s->ring_used;portEXIT_CRITICAL(&s_lock);
+    if(mel_overflow_keeps_dropping(s->overflowing,used,FEATURE_RING_BYTES)) {
+        s->dropped+=s->partial.frames;s->start=true;s->partial.frames=0;return;
+    }
+    s->overflowing=false;
     uint32_t before=(uint32_t)esp_timer_get_time();
     bool encoded=mel_encode_shift(&s->partial,s->q,s->partial.frames,mel_shift_for_backlog(used,FEATURE_RING_BYTES));
     uint32_t elapsed=(uint32_t)esp_timer_get_time()-before;
     ++s->codec_blocks;s->codec_sum_us+=elapsed;if(elapsed>s->codec_max_us)s->codec_max_us=elapsed;
     const mel_block_t *b=&s->partial;size_t bytes=sizeof(item_t)+b->length;void *slot=NULL;
     if(!encoded) {++s->errors;s->start=true;}
-    else if(xRingbufferSendAcquire(s->data,&slot,bytes,0)!=pdTRUE) {s->dropped+=b->frames;s->start=true;}
+    else if(xRingbufferSendAcquire(s->data,&slot,bytes,0)!=pdTRUE) {
+        s->dropped+=b->frames;s->start=true;
+        if(!s->overflowing) {s->overflowing=true;++s->overflow_episodes;}
+    }
     else {
         ++s->shift_blocks[b->codec==3?(b->payload[0]>>5)&3:0];
         item_t h={b->session,b->peer_epoch,b->offset,b->frames,b->flags,b->length,b->codec};
@@ -114,11 +125,11 @@ static void worker(void *arg) {
         if(xTaskGetTickCount()-log>=pdMS_TO_TICKS(5000)) {
             portENTER_CRITICAL(&s_lock);uint32_t end_dropped=s->end_dropped,end_queued=s->end_queued,invalidations=s->invalidations;
             size_t used=s->ring_used;portEXIT_CRITICAL(&s_lock);
-            ESP_LOGI(TAG,"frames=%lu wall_us_mean=%lu wall_us_max=%lu rawq=%u featureq_bytes=%u/%u shift_blocks=%lu/%lu/%lu dropped_frames=%lu errors=%lu resets=%lu clipped=%lu heap=%lu largest=%lu stack=%lu",
+            ESP_LOGI(TAG,"frames=%lu wall_us_mean=%lu wall_us_max=%lu rawq=%u featureq_bytes=%u/%u shift_blocks=%lu/%lu/%lu dropped_frames=%lu overflow_episodes=%lu errors=%lu resets=%lu clipped=%lu heap=%lu largest=%lu stack=%lu",
                 (unsigned long)s->frames,(unsigned long)(s->frames?s->sum_us/s->frames:0),(unsigned long)s->max_us,
                 (unsigned)uxQueueMessagesWaiting(s->raw),(unsigned)used,(unsigned)FEATURE_RING_BYTES,
                 (unsigned long)s->shift_blocks[0],(unsigned long)s->shift_blocks[1],(unsigned long)s->shift_blocks[2],(unsigned long)s->dropped,
-                (unsigned long)s->errors,(unsigned long)s->frontend.resets,(unsigned long)s->frontend.clipped,
+                (unsigned long)s->overflow_episodes,(unsigned long)s->errors,(unsigned long)s->frontend.resets,(unsigned long)s->frontend.clipped,
                 (unsigned long)esp_get_free_heap_size(),(unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),
                 (unsigned long)uxTaskGetStackHighWaterMark(NULL));log=xTaskGetTickCount();
             ESP_LOGI(TAG,"codec_blocks=%lu codec_wall_us_mean=%lu codec_wall_us_max=%lu reserved_sourceEOS=%u reserved_wireEOS=%u sourceEOS_drops=%lu EOSqueued=%lu EOSprocessed=%lu EOSpublished=%lu invalidations=%lu",

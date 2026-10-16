@@ -27,6 +27,11 @@ bool mel_encode(mel_block_t *, const uint8_t *, unsigned frames);
  * Raw fallback always carries the full-resolution q. */
 bool mel_encode_shift(mel_block_t *, const uint8_t *, unsigned frames, unsigned shift);
 unsigned mel_shift_for_backlog(size_t used, size_t capacity);
+/* Overflow hysteresis: after a failed enqueue, drop whole blocks without
+ * retrying until the backlog drains below this fill, so one SPP stall yields
+ * one gap instead of alternating fit/drop micro-gaps. */
+#define MEL_OVERFLOW_RESUME_FILL_PCT 50
+bool mel_overflow_keeps_dropping(bool overflowing, size_t used, size_t capacity);
 bool mel_decode(uint8_t *, size_t, const uint8_t *, size_t, unsigned frames, unsigned codec);
 size_t mel_packet(uint8_t *, size_t, const mel_block_t *, uint32_t boot_id);
 uint32_t mel_crc32(uint32_t previous, const uint8_t *, size_t);
