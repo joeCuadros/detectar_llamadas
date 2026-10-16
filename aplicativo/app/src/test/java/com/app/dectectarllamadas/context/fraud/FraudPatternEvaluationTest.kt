@@ -54,7 +54,6 @@ class FraudPatternEvaluationTest {
         val augM = metrics("augmented(x5)", augmented, report)
         perFamily(clean, augmented, report)
         println(report)
-        publicCorpusReport()
 
         if (external == null) {
             assertTrue("clean recall ${cleanM.first}", cleanM.first >= 0.95)
@@ -159,35 +158,6 @@ class FraudPatternEvaluationTest {
         val out = bounds.zipWithNext().map { (a, b) -> words.subList(a, b).joinToString(" ") }
         val gap = if (out.size > 1) rnd.nextInt(out.size - 1) else 0
         return Fed(out, gap)
-    }
-
-    // ---- Optional public corpus (print only) ----
-
-    private fun publicCorpusReport() {
-        val file = listOf("../../tools/semantic_fraud/public_synthetic_corpus_v2.jsonl", "../tools/semantic_fraud/public_synthetic_corpus_v2.jsonl",
-            "tools/semantic_fraud/public_synthetic_corpus_v2.jsonl").map { File(it) }.firstOrNull { it.isFile } ?: return
-        var pos = 0; var posHit = 0; var neg = 0; var negHit = 0; var unresolved = 0; var unresolvedHit = 0
-        val negByLabel = mutableMapOf<String, IntArray>()
-        file.readLines(Charsets.UTF_8).filter { it.isNotBlank() }.forEach { line ->
-            val obj = MiniJson(line).parse() as Map<*, *>
-            val labels = (obj["labels"] as List<*>).map { it as String }.toSet()
-            val text = obj["text"] as String
-            val level = CallRiskAccumulator().update(ContextSnapshot(MelSession(1, 1), 1,
-                listOf(ContextEvent.Revision(MelSession(1, 1), 1, 0, 1000, text, false, "eval", 0, 0)))).level
-            val hit = level >= FraudRiskLevel.POSSIBLE
-            if (debug && hit != labels.any { it.startsWith("REQUEST_") } && "ACTION_UNRESOLVED" !in labels) println("DEBUG public $labels $level: $text")
-            when {
-                labels.any { it.startsWith("REQUEST_") } -> { pos++; if (hit) posHit++ }
-                "ACTION_UNRESOLVED" in labels -> { unresolved++; if (hit) unresolvedHit++ }
-                else -> { neg++; if (hit) negHit++
-                    val key = labels.sorted().joinToString("+").ifEmpty { "NONE" }
-                    negByLabel.getOrPut(key) { IntArray(2) }.let { it[0]++; if (hit) it[1]++ } }
-            }
-        }
-        println("=== public_synthetic_corpus_v2 (single-fragment, print only) ===")
-        println("REQUEST_* recall=%.3f (%d/%d); non-request alert rate=%.3f (%d/%d); ACTION_UNRESOLVED alert rate=%.3f (%d/%d)"
-            .format(posHit.toDouble() / pos, posHit, pos, negHit.toDouble() / neg, negHit, neg, unresolvedHit.toDouble() / unresolved, unresolvedHit, unresolved))
-        negByLabel.forEach { (k, v) -> println("  negative $k: ${v[1]}/${v[0]}") }
     }
 
     companion object {

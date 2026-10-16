@@ -1,7 +1,5 @@
 package com.app.dectectarllamadas.ui.screen.home
 
-import java.io.File
-
 data class DeviceChoice(val address: String, val label: String)
 
 /** Why the ESP32 picker is open: to start capture now, or only to remember the device (Ajustes). */
@@ -24,16 +22,11 @@ enum class HomeFraudLight {
 
 data class HomeState(
     val isRecording: Boolean = false,
-    val isPlaying: Boolean = false,
-    val currentPlayingFile: File? = null,
-    val savedAudios: List<File> = emptyList(),
     val errorMessage: String? = null,
     val captureStatus: String = "Listo para Bluetooth SPP",
     val asrStatus: String = "Whisper no iniciado",
     val transcript: String = "",
     val transcriptIncomplete: Boolean = false,
-    val contextSummary: String = "Evaluación experimental · Información insuficiente",
-    val extractorSummary: String = "Información insuficiente · pendiente de transcripción",
     val behaviorWarnings: List<HomeBehaviorWarning> = emptyList(),
     val fraudLight: HomeFraudLight = HomeFraudLight.GREEN,
     val devices: List<DeviceChoice> = emptyList(),
@@ -45,7 +38,7 @@ data class HomeState(
     val hasBehaviorConcern: Boolean get() = behaviorWarnings.isNotEmpty()
 
     /** Replace, never accumulate: corrected/reset publications remove the banner. */
-    fun withExtractorObservations(summary: String, warnings: List<HomeBehaviorWarning>,
+    fun withFraudObservations(warnings: List<HomeBehaviorWarning>,
         light: HomeFraudLight = HomeFraudLight.GREEN): HomeState =
-        copy(extractorSummary=summary, behaviorWarnings=warnings.toList(), fraudLight=light)
+        copy(behaviorWarnings=warnings.toList(), fraudLight=light)
 }

@@ -84,23 +84,19 @@ internal class ContextLedger(private val maxRevisions: Int = 64, private val max
     fun close() { snapshot = snapshot.copy(closed=true,incomplete=snapshot.incomplete || !snapshot.ended || !snapshot.resultsComplete || snapshot.pendingProvisional) }
 }
 
-/** Submit performs bounded copying/queue operations only; no user callbacks, inference or I/O. */
+/** Submit performs bounded copying/queue operations only; no user callbacks, inference or I/O.
+ * Each applied ledger change is forwarded to the fraud worker, the only publisher of call risk.
+ */
 internal class ContextWorker(private val capacity: Int = 32, private val textLimit: Int = 16000,
-    startImmediately: Boolean = true, private val decisionWriter: ContextDecisionWriter? = null,
-    private val shadowWorker: com.app.dectectarllamadas.context.extractor.ContextExtractorShadowWorker? = null,
-    private val onSnapshot: ((ContextSnapshot) -> Unit)? = null) : AutoCloseable {
+    startImmediately: Boolean = true,
+    private val fraudWorker: com.app.dectectarllamadas.context.fraud.FraudWorker? = null) : AutoCloseable {
     init { require(capacity > 0 && textLimit > 0) }
     private val lock = Object()
-    private data class Pending(val event: ContextEvent,val enqueuedNs: Long)
-    private val queue = ArrayDeque<Pending>()
-    @Volatile private var queueDrops=0L
+    private val queue = ArrayDeque<ContextEvent>()
     private var stopped = false
     private var overflow = false
     private var shutdownLost = false
     private val ledger = ContextLedger(maxTextChars=textLimit)
-    private val classifier = ContextRuleClassifier()
-    private val ownerToken = Any()
-    init { ContextPublishedState.claim(ownerToken) }
     @Volatile var snapshot = ContextSnapshot(); private set
     private val worker = thread(start=false,name="CallContext") {
         try {
@@ -110,20 +106,18 @@ internal class ContextWorker(private val capacity: Int = 32, private val textLim
                 if(stopped) null else Pair(if(queue.isEmpty()) null else queue.removeFirst(),overflow.also { overflow=false })
             } ?: break
             val before=ledger.snapshot
-            batch.first?.let { ledger.accept(it.event) }
+            batch.first?.let { ledger.accept(it) }
             if(batch.second) ledger.unknown("context_queue_overflow")
             snapshot = ledger.snapshot
-            val revised=batch.first?.event as? ContextEvent.Revision
-            assessAndRecord(batch.first?.event,batch.first?.enqueuedNs,before!==snapshot,batch.second,
-                replacedProvisional=revised!=null && before.revisions.any { it.offset==revised.offset && it.provisional })
+            if(before!==snapshot || batch.second) forward()
         }
         if(shutdownLost) ledger.unknown("context_pending_events_discarded_on_close")
         ledger.close(); snapshot=ledger.snapshot
-        assessAndRecord(null,null,true,false,ContextDecisionEvent.CLOSED)
+        forward()
         } catch (_: Exception) {
             ledger.unknown("context_worker_failure"); ledger.close(); snapshot=ledger.snapshot
-            assessAndRecord(null,null,true,false,ContextDecisionEvent.FAILURE)
-        } finally { ContextPublishedState.close(ownerToken); decisionWriter?.close(); shadowWorker?.close() }
+            forward()
+        } finally { fraudWorker?.close() }
     }
     init { if(startImmediately) worker.start() }
     internal fun start() { worker.start() }
@@ -131,49 +125,16 @@ internal class ContextWorker(private val capacity: Int = 32, private val textLim
         if(stopped) return@synchronized false
         val bounded = if(event is ContextEvent.Revision && event.rawText.length > textLimit)
             event.copy(rawText=event.rawText.take(textLimit),textTruncated=true) else event
-        if(event is ContextEvent.Started) { queueDrops+=queue.size; queue.clear(); overflow=false }
+        if(event is ContextEvent.Started) { queue.clear(); overflow=false }
         if(queue.size >= capacity) {
-            overflow=true; queueDrops++; lock.notifyAll(); return@synchronized false
+            overflow=true; lock.notifyAll(); return@synchronized false
         }
-        queue.addLast(Pending(bounded,System.nanoTime())); lock.notifyAll(); true
+        queue.addLast(bounded); lock.notifyAll(); true
     }
-    override fun close() = synchronized(lock) { ContextPublishedState.close(ownerToken); shadowWorker?.close(); shutdownLost=queue.isNotEmpty() || overflow; stopped=true; queueDrops+=queue.size; queue.clear(); lock.notifyAll() }
+    override fun close() = synchronized(lock) { fraudWorker?.close(); shutdownLost=queue.isNotEmpty() || overflow; stopped=true; queue.clear(); lock.notifyAll() }
     fun awaitClosed(timeoutMs: Long): Boolean { worker.join(timeoutMs); return !worker.isAlive }
-    val decisionJournalDrops: Long get()=decisionWriter?.drops ?: 0
-    val decisionJournalErrors: Long get()=decisionWriter?.errors ?: 0
-    private fun assessAndRecord(event: ContextEvent?,enqueuedNs: Long?,applied: Boolean,
-        overflowed: Boolean,terminal: ContextDecisionEvent?=null,replacedProvisional: Boolean=false) {
-        val begin=System.nanoTime()
-        val assessment=classifier.evaluate(snapshot)
-        val elapsed=System.nanoTime()-begin
-        val published=ContextPublishedState.publish(ownerToken,assessment)
-        // Independent SHADOW queue after baseline assessment; failure never changes ledger/classifier.
-        if(applied || overflowed || terminal!=null) {
-            try { shadowWorker?.offer(snapshot) } catch(_: Exception) { /* isolated experimental failure */ }
-            try { onSnapshot?.invoke(snapshot) } catch(_: Exception) { /* no effect on baseline ledger/audio */ }
-        }
-        val kind=terminal ?: when(event) {
-            is ContextEvent.Started -> ContextDecisionEvent.STARTED
-            is ContextEvent.Revision -> ContextDecisionEvent.REVISION
-            is ContextEvent.Unknown -> ContextDecisionEvent.UNKNOWN
-            is ContextEvent.Ended -> ContextDecisionEvent.ENDED
-            is ContextEvent.Drained -> ContextDecisionEvent.DRAINED
-            null -> ContextDecisionEvent.UNKNOWN
-        }
-        val revision=event as? ContextEvent.Revision
-        val unknown=event as? ContextEvent.Unknown
-        val operation=when {
-            revision==null -> ContextRevisionOperation.NONE
-            replacedProvisional -> ContextRevisionOperation.REPLACE_PROVISIONAL
-            revision.provisional -> ContextRevisionOperation.PROVISIONAL
-            else -> ContextRevisionOperation.FINAL
-        }
-        decisionWriter?.offer(ContextDecisionRecord(kind,System.nanoTime(),System.currentTimeMillis(),
-            enqueuedNs,elapsed,snapshot.session?.boot,snapshot.session?.session,snapshot.generation,
-            revision?.offset ?: unknown?.offset,revision?.endOffset ?: unknown?.endOffset,applied,operation,
-            assessment.risk,assessment.sufficiency,snapshot.resultsComplete,snapshot.incomplete,snapshot.pendingProvisional,
-            assessment.observedFacts.map { it.type },assessment.candidates.map { it.type },
-            snapshot.unknownRanges.map { it.offset to it.endOffset },overflowed,published,queueDrops,
-            event?.session?.boot,event?.session?.session,event?.generation))
+    /** Fraud worker failures are isolated: they never change the ledger or the audio path. */
+    private fun forward() {
+        try { fraudWorker?.offer(snapshot) } catch(_: Exception) { }
     }
 }

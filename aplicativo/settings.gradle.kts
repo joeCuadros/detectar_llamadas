@@ -24,4 +24,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "Dectectar Llamadas"
 include(":app")
-include(":semanticbridge")

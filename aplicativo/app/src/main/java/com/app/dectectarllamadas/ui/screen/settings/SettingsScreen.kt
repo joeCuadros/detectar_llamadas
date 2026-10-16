@@ -68,7 +68,7 @@ fun SettingsScreen(
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
         WhatsAppBlock(caregiver, caregiverVm)
         DeviceBlock(home, onHomeEvent, callPermissionGranted, onRequestCallPermission)
-        DiagnosticsBlock(home, onHomeEvent)
+        DiagnosticsBlock(home)
         AccountBlock(account, onChangePassword, onLogout)
     }
 }
@@ -136,7 +136,7 @@ private fun DeviceBlock(home: HomeState, onEvent: (HomeEvent) -> Unit, callPermi
 }
 
 @Composable
-private fun DiagnosticsBlock(home: HomeState, onEvent: (HomeEvent) -> Unit) {
+private fun DiagnosticsBlock(home: HomeState) {
     var open by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -151,7 +151,7 @@ private fun DiagnosticsBlock(home: HomeState, onEvent: (HomeEvent) -> Unit) {
         androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.onBackground)
         if (open) {
             Detail("Datos técnicos para pruebas. No confirman fraude.")
-            DiagnosticsContent(home, onEvent)
+            DiagnosticsContent(home)
         }
     }
 }

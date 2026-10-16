@@ -23,8 +23,9 @@ import kotlin.concurrent.thread
 import com.app.dectectarllamadas.asr.MelSessionAssembler
 import com.app.dectectarllamadas.asr.WhisperAsrWorker
 import com.app.dectectarllamadas.context.ContextWorker
+import com.app.dectectarllamadas.context.fraud.FraudWorker
 
-/** One recorder and one RFCOMM socket per generation; stop closes only owned resources. */
+/** One MEL receiver and one RFCOMM socket per generation; stop closes only owned resources. */
 class AudioForegroundService : Service() {
     companion object {
         @Volatile var isServiceRunning = false
@@ -50,7 +51,6 @@ class AudioForegroundService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var asr: WhisperAsrWorker? = null
     private var contextWorker: ContextWorker? = null
-    private var semanticShadow: com.app.dectectarllamadas.context.semantic.LocalSemanticShadowWorker? = null
     /** Family WhatsApp alert, owned by the listening lifecycle so it works with the screen off. */
     @Volatile private var familyAlerts: com.app.dectectarllamadas.alert.FamilyAlertRuntime? = null
 
@@ -79,13 +79,7 @@ class AudioForegroundService : Service() {
                 familyAlerts = runCatching {
                     com.app.dectectarllamadas.alert.FamilyAlertRuntime.start(applicationContext, "service-$token")
                 }.onFailure { Log.e(TAG, "Family alert runtime unavailable", it) }.getOrNull()
-                val ownedSemanticShadow = com.app.dectectarllamadas.context.semantic.LocalSemanticShadowWorker(applicationContext)
-                semanticShadow = ownedSemanticShadow
-                contextWorker = ContextWorker(
-                    decisionWriter = com.app.dectectarllamadas.context.ContextDecisionWriter(directory = java.io.File(filesDir,"diagnostics")),
-                    shadowWorker = com.app.dectectarllamadas.context.extractor.ContextExtractorShadowWorker(
-                        journal = com.app.dectectarllamadas.context.extractor.ContextExtractorJournal(java.io.File(filesDir,"diagnostics"))),
-                    onSnapshot = { snapshot -> ownedSemanticShadow.offer(snapshot) })
+                contextWorker = ContextWorker(fraudWorker = FraudWorker())
                 asr = WhisperAsrWorker(filesDir,contextWorker)
                 receiverThread = thread(name = "SppReceiver") {
                     // The SPP reader must keep draining RFCOMM while Whisper saturates every core;
@@ -152,13 +146,7 @@ class AudioForegroundService : Service() {
             epoch++
             record("socket_attempt")
             var ownedSocket: BluetoothSocket? = null
-            val transport = PcmTransport()
             val diagnostic = MelDiagnosticWriter(java.io.File(filesDir,"diagnostics"))
-            val vadDiagnostic = VadDiagnosticWriter(java.io.File(filesDir,"diagnostics"))
-            val vadWorker = VadShadowWorker({ SileroOnnxBackend(assets.open("vad/silero_vad.onnx").use { it.readBytes() }) },vadDiagnostic::offer)
-            val recorder = PcmSessionRecorder(filesDir) { file, reason ->
-                Log.i(TAG, "PCM published ${file.name} bytes=${file.length()} reason=$reason")
-            }
             try {
                 val adapter = getSystemService(BluetoothManager::class.java).adapter
                     ?: throw IOException("Bluetooth no disponible")
@@ -180,9 +168,9 @@ class AudioForegroundService : Service() {
                 status(token, "Bluetooth SPP conectado; esperando llamada")
                 val input = candidate.inputStream
                 val framer = MelStreamFramer()
-                val deadlines = PcmStreamDeadlines(SystemClock.elapsedRealtime())
+                val deadlines = ReceiverDeadlines(SystemClock.elapsedRealtime())
                 val buffer = ByteArray(2048)
-                val telemetry = PcmStreamTelemetry()
+                val telemetry = ReceiverTelemetry()
                 var lastReport = SystemClock.elapsedRealtime()
                 var lastMel: Long? = null
                 var melPackets = 0L
@@ -192,46 +180,24 @@ class AudioForegroundService : Service() {
                         val count = input.read(buffer, 0, minOf(available, buffer.size))
                         if (count < 0) throw IOException("Canal Bluetooth cerrado")
                         telemetry.read(count)
+                        // The framer yields only CRC-valid MEL1 frames; other magics are discarded.
                         for (wire in framer.feed(buffer, count)) {
-                            if(wire[0]==86.toByte()) {
-                                VadTransport.decode(wire)?.let { packet ->
-                                    vadWorker.offer(packet)
-                                    deadlines.received(SystemClock.elapsedRealtime(),false)
-                                }
-                                continue // VAD1 is NEVER fed to recorder, MEL assembler or Whisper
-                            }
-                            if (wire[0] == 77.toByte()) {
-                                val packet = MelTransport.decode(wire) ?: continue
-                                if(!packet.heartbeat)vadWorker.melIdentity(packet.boot,packet.session)
-                                diagnostic.offer(wire,packet)
-                                val now = SystemClock.elapsedRealtime()
-                                if (!melAssembler.accept(packet)) continue
-                                if(!packet.heartbeat) {
-                                    lastBoot=packet.boot;lastSession=packet.session
-                                    lastSourceOffset=packet.offset
-                                    expectedSourceOffset=packet.offset+packet.frames*80L
-                                }
-                                deadlines.received(now,false)
-                                melPackets++
-                                when {
-                                    packet.endSession -> { lastMel = null; status(token,"Llamada finalizada; Whisper procesando mel") }
-                                    !packet.heartbeat -> {
-                                        lastMel = now
-                                        status(token,"Características mel recibidas; audio no se reconstruye")
-                                    }
-                                }
-                                continue
-                            }
-                            val chunk = transport.accept(wire) ?: continue
-                            telemetry.accepted(chunk)
+                            val packet = MelTransport.decode(wire) ?: continue
+                            diagnostic.offer(wire,packet)
                             val now = SystemClock.elapsedRealtime()
-                            deadlines.received(now, chunk.pcm.isNotEmpty())
+                            if (!melAssembler.accept(packet)) continue
+                            if(!packet.heartbeat) {
+                                lastBoot=packet.boot;lastSession=packet.session
+                                lastSourceOffset=packet.offset
+                                expectedSourceOffset=packet.offset+packet.frames*80L
+                            }
+                            deadlines.received(now)
+                            melPackets++
                             when {
-                                chunk.heartbeat -> Unit
-                                chunk.endSession -> { recorder.accept(chunk); deadlines.recordingClosed() }
-                                else -> {
-                                    recorder.accept(chunk)
-                                    if (chunk.missingSamples > 0) Log.w(TAG, "PCM gap: ${chunk.missingSamples} samples")
+                                packet.endSession -> { lastMel = null; status(token,"Llamada finalizada; Whisper procesando mel") }
+                                !packet.heartbeat -> {
+                                    lastMel = now
+                                    status(token,"Características mel recibidas; audio no se reconstruye")
                                 }
                             }
                         }
@@ -242,24 +208,18 @@ class AudioForegroundService : Service() {
                         melAssembler.pause("pausa de características; continuidad no verificada"); lastMel = null
                         status(token,"Mel interrumpido: transcripción incompleta")
                     }
-                    if (deadlines.recordingExpired(now)) {
-                        recorder.close("no-pcm-incomplete-eos-missing"); deadlines.recordingClosed()
-                    }
-                    if (deadlines.connectionWarning(now)) Log.w(TAG, "Bluetooth pausa >=5s: mantener canal hasta deadline12s, raw=${telemetry.rawBytes} PCM=${telemetry.pcmBytes}")
+                    if (deadlines.connectionWarning(now)) Log.w(TAG, "Bluetooth pausa >=5s: mantener canal hasta deadline12s, raw=${telemetry.rawBytes}")
                     if (deadlines.connectionExpired(now)) {
                         record("socket_watchdog_12s")
-                        throw IOException("Bluetooth sin datos validos por 12 segundos raw=${telemetry.rawBytes} controls=${telemetry.controls} PCM=${telemetry.pcmBytes}")
+                        throw IOException("Bluetooth sin datos validos por 12 segundos raw=${telemetry.rawBytes}")
                     }
                     if (now - lastReport >= 5000) {
-                        Log.i(TAG, "PCM rx packets=${telemetry.packets} bytes=${telemetry.pcmBytes} raw=${telemetry.rawBytes} controls=${telemetry.controls} lost=${transport.lostSamples} rejected=${transport.rejectedPackets} discarded=${framer.discardedBytes}")
-                        Log.i(TAG,"MEL rx packets=$melPackets frames=${melAssembler.receivedFrames} rejected=${melAssembler.rejected}")
+                        Log.i(TAG,"MEL rx packets=$melPackets frames=${melAssembler.receivedFrames} rejected=${melAssembler.rejected} raw=${telemetry.rawBytes} discarded=${framer.discardedBytes}")
                         if (diagnostic.errors > 0) Log.w(TAG,"Local MEL diagnostics disk errors=${diagnostic.errors}")
-                        Log.i(TAG,"VAD SHADOW no-gating drops=${vadWorker.drops} invalidations=${vadWorker.invalidations} failures=${vadWorker.failures} diskDrops=${vadDiagnostic.drops} diskErrors=${vadDiagnostic.errors}")
                         lifecycle.offer(ReceiverLifecycleRecord("receiver_counters",now,token,epoch,
                             boot=lastBoot,session=lastSession,offset=lastSourceOffset,endOffset=expectedSourceOffset,
                             rawBytes=telemetry.rawBytes,melFrames=melAssembler.receivedFrames,
-                            rejected=melAssembler.rejected,framerDiscarded=framer.discardedBytes,
-                            vadDrops=vadWorker.drops,vadFailures=vadWorker.failures))
+                            rejected=melAssembler.rejected,framerDiscarded=framer.discardedBytes))
                         if(lifecycle.errors>0 || lifecycle.drops>0) Log.w(TAG,"Receiver metadata drops=${lifecycle.drops} errors=${lifecycle.errors}")
                         lastReport = now
                     }
@@ -272,12 +232,9 @@ class AudioForegroundService : Service() {
                     status(token, "Reconectando SPP: ${e.message}")
                 }
             } finally {
-                vadWorker.close();vadDiagnostic.close()
                 diagnostic.close()
                 melAssembler.pause("canal interrumpido; esperando reconexión")
                 record("socket_cleanup")
-                try { recorder.close("channel-close-or-stop-incomplete-eos-missing") }
-                catch (e: Exception) { Log.e(TAG, "Partial recording preserved", e) }
                 try { ownedSocket?.close() } catch (_: Exception) {}
                 synchronized(lifecycleLock) { if (socket === ownedSocket) socket = null }
             }
@@ -319,7 +276,6 @@ class AudioForegroundService : Service() {
         ownership.invalidate(); listening = false; isServiceRunning = false
         asr?.close(); asr = null
         contextWorker?.close(); contextWorker = null
-        semanticShadow?.close(); semanticShadow = null
         familyAlerts?.stop(); familyAlerts = null
         statusMessage = "Captura detenida"
         try { socket?.close() } catch (_: Exception) {}

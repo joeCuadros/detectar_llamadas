@@ -14,8 +14,8 @@ class HomeFraudLightTest {
     }
 
     @Test fun observationsReplaceTheLight() {
-        val red = HomeState().withExtractorObservations("s", emptyList(), HomeFraudLight.RED)
+        val red = HomeState().withFraudObservations(emptyList(), HomeFraudLight.RED)
         assertEquals(HomeFraudLight.RED, red.fraudLight)
-        assertEquals(HomeFraudLight.GREEN, red.withExtractorObservations("s", emptyList(), HomeFraudLight.GREEN).fraudLight)
+        assertEquals(HomeFraudLight.GREEN, red.withFraudObservations(emptyList(), HomeFraudLight.GREEN).fraudLight)
     }
 }

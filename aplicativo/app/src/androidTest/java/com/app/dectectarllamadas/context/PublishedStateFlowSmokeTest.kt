@@ -10,6 +10,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import com.app.dectectarllamadas.context.fraud.FraudPublication
+import com.app.dectectarllamadas.context.fraud.FraudPublishedState
+import com.app.dectectarllamadas.context.fraud.FraudTrafficLight
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,19 +25,18 @@ import java.util.concurrent.atomic.AtomicLong
 class PublishedStateFlowSmokeTest {
     @Test fun syntheticPublicationReachesDispatchedMainWithoutPolling() {
         val owner=Any()
-        ContextPublishedState.claim(owner)
+        FraudPublishedState.claim(owner)
         val subscribed=CountDownLatch(1)
         val received=CountDownLatch(1)
         val sentNs=AtomicLong(0)
         val deliveredNs=AtomicLong(0)
-        val expected=ContextAssessment(ContextRisk.INDICATIONS,
-            limitations=listOf("Synthetic publication delivery measurement"))
+        val expected=FraudPublication(1,trafficLight=FraudTrafficLight.RED)
         val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main)
         try {
             scope.launch {
-                ContextPublishedState.assessmentUpdates.collect { assessment ->
+                FraudPublishedState.updates.collect { publication ->
                     subscribed.countDown()
-                    if(assessment==expected) {
+                    if(publication==expected) {
                         deliveredNs.set(SystemClock.elapsedRealtimeNanos())
                         received.countDown()
                     }
@@ -42,9 +44,10 @@ class PublishedStateFlowSmokeTest {
             }
             assertTrue("Main collector subscribed",subscribed.await(10,TimeUnit.SECONDS))
             sentNs.set(SystemClock.elapsedRealtimeNanos())
-            ContextPublishedState.publish(owner,expected)
+            assertTrue(FraudPublishedState.reserve(owner,1))
+            FraudPublishedState.publish(owner,expected)
             assertTrue("Published snapshot delivered without polling",received.await(10,TimeUnit.SECONDS))
-            assertEquals(expected,ContextPublishedState.assessment)
+            assertEquals(expected,FraudPublishedState.value)
             val elapsedNs=deliveredNs.get()-sentNs.get()
             assertTrue(elapsedNs>=0)
             InstrumentationRegistry.getInstrumentation().sendStatus(0,Bundle().apply {
@@ -55,7 +58,7 @@ class PublishedStateFlowSmokeTest {
             })
         } finally {
             scope.cancel()
-            ContextPublishedState.close(owner)
+            FraudPublishedState.close(owner,2,0)
         }
     }
 }

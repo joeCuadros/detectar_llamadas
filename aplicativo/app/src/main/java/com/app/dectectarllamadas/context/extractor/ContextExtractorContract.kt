@@ -14,7 +14,7 @@ internal enum class ClauseTactic { URGENCY, THREAT, REWARD, AUTHORITY, SECRECY, 
 internal enum class ClausePhase { OPENING, DEVELOPMENT, ACTION }
 internal enum class ScopedDecisionState { OBSERVATION_ONLY, REQUEST_OBSERVED_PURPOSE_UNVERIFIED, PRECAUTION_CANDIDATE, INSUFFICIENT }
 
-/** RULE BASELINE. Values are linguistic observations, not identity/purpose verification. */
+/** Optional clause-level observation. Values are linguistic observations, not identity/purpose verification. */
 internal data class ExtractedClauseFact(
     val kind: ClauseKind, val modality: ClauseModality, val clauseSpan: Utf16Span,
     val scopeKey: String,
@@ -49,6 +49,6 @@ internal data class ScopedBehaviorWarning(val kind:BehaviorWarningKind,val headi
 internal data class ScopedBehaviorResult(val warnings:List<ScopedBehaviorWarning>,val overflow:Boolean=false)
 internal data class ScopedEvaluation(val state: ScopedDecisionState,
     val decisions: List<ScopedDecision>, val incomplete: Boolean,
-    val reasons: List<String>, val baseline: String = "SPANISH_RULE_GRAMMAR_V1",
+    val reasons: List<String>, val baseline: String = "NONE",
     val automaticAlert: Boolean = false, val identityVerified: Boolean = false,
     val behaviorWarnings:List<ScopedBehaviorWarning> = emptyList(),val behaviorWarningsOverflow:Boolean=false)

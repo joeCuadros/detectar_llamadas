@@ -10,7 +10,7 @@ internal data class ReceiverLifecycleRecord(val event:String,val monotonicMs:Lon
     val receiver:Long,val epoch:Long,val reason:String?=null,val boot:Long?=null,
     val session:Long?=null,val offset:Long?=null,val endOffset:Long?=null,
     val rawBytes:Long?=null,val melFrames:Long?=null,val rejected:Long?=null,
-    val framerDiscarded:Long?=null,val vadDrops:Long?=null,val vadFailures:Long?=null,
+    val framerDiscarded:Long?=null,
     val wallTimeMs:Long=System.currentTimeMillis())
 
 /** PRIVATE metadata only. Receiver enqueues bounded records; only this worker
@@ -67,7 +67,7 @@ internal class ReceiverLifecycleWriter(directory:File,private val maxBytes:Int=2
     companion object {
         internal fun serialize(r:ReceiverLifecycleRecord):String {
             fun label(s:String?)=s?.let { "\""+it.take(96).replace(Regex("[^A-Za-z0-9_/-]"),"_")+"\"" } ?: "null"
-            return "{\"event\":${label(r.event)},\"monotonic_ms\":${r.monotonicMs},\"wall_time_ms\":${r.wallTimeMs},\"receiver\":${r.receiver},\"epoch\":${r.epoch},\"reason\":${label(r.reason)},\"boot\":${r.boot},\"session\":${r.session},\"offset\":${r.offset},\"end_offset\":${r.endOffset},\"raw_bytes\":${r.rawBytes},\"mel_frames\":${r.melFrames},\"rejected\":${r.rejected},\"framer_discarded\":${r.framerDiscarded},\"vad_drops\":${r.vadDrops},\"vad_failures\":${r.vadFailures}}"
+            return "{\"event\":${label(r.event)},\"monotonic_ms\":${r.monotonicMs},\"wall_time_ms\":${r.wallTimeMs},\"receiver\":${r.receiver},\"epoch\":${r.epoch},\"reason\":${label(r.reason)},\"boot\":${r.boot},\"session\":${r.session},\"offset\":${r.offset},\"end_offset\":${r.endOffset},\"raw_bytes\":${r.rawBytes},\"mel_frames\":${r.melFrames},\"rejected\":${r.rejected},\"framer_discarded\":${r.framerDiscarded}}"
         }
     }
 }

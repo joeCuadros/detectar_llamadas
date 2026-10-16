@@ -57,9 +57,6 @@ android {
 }
 
 dependencies {
-    implementation(project(":semanticbridge"))
-    runtimeOnly("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.0")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

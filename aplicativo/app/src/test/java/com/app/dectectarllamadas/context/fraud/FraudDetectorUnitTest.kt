@@ -259,29 +259,17 @@ class FraudDetectorUnitTest {
         assertNull(ContextualFraudWarning.from(CallRiskAssessment.NONE))
     }
 
-    @Test fun shadowWorkerPublishesContextualFraudWarning() {
-        val shadow = ContextExtractorShadowWorker()
+    @Test fun fraudWorkerPublishesContextualFraudWarning() {
+        val worker = FraudWorker()
         try {
-            assertTrue(shadow.offer(snap(rev(0, "Le habla el área de seguridad del banco."))))
-            assertTrue(shadow.offer(snap(rev(0, "Le habla el área de seguridad del banco."), rev(1000, "Su cuenta será bloqueada, dígame su clave.", provisional = true))))
+            assertTrue(worker.offer(snap(rev(0, "Le habla el área de seguridad del banco."))))
+            assertTrue(worker.offer(snap(rev(0, "Le habla el área de seguridad del banco."), rev(1000, "Su cuenta será bloqueada, dígame su clave.", provisional = true))))
             val limit = System.nanoTime() + 3_000_000_000
-            while (System.nanoTime() < limit && ContextExtractorPublishedState.value.evaluation.behaviorWarnings.none { it.kind == BehaviorWarningKind.CONTEXTUAL_FRAUD_PATTERN }) Thread.sleep(5)
-            val warning = ContextExtractorPublishedState.value.evaluation.behaviorWarnings.first()
+            while (System.nanoTime() < limit && FraudPublishedState.value.evaluation.behaviorWarnings.none { it.kind == BehaviorWarningKind.CONTEXTUAL_FRAUD_PATTERN }) Thread.sleep(5)
+            val warning = FraudPublishedState.value.evaluation.behaviorWarnings.first()
             assertEquals(BehaviorWarningKind.CONTEXTUAL_FRAUD_PATTERN, warning.kind)
             assertTrue(warning.revisable)
-        } finally { shadow.close(); shadow.awaitClosed(3000) }
-    }
-
-    @Test fun journalSerializesFraudMetadataWithoutRawText() {
-        val secret = "PRIVATE_SENTINEL"
-        val result = runCall("Le llamo del banco $secret, su cuenta será bloqueada.", "Dígame el código que le llegó $secret.")
-        val record = ContextExtractorJournalRecord(1, 1, 1, 2, 1, ScopedDecisionState.INSUFFICIENT, false, false, false, true, 0, 0,
-            emptyList(), listOfNotNull(ContextualFraudWarning.from(result)), fraud = result)
-        val encoded = ContextExtractorJournal.serialize(record)
-        assertFalse(encoded.contains(secret))
-        assertFalse(encoded.contains("código"))
-        assertTrue(encoded.contains("\"fraud_level\":\"HIGH\""))
-        assertTrue(encoded.contains("CREDENTIAL"))
+        } finally { worker.close(); worker.awaitClosed(3000) }
     }
 
     // ---- Regressions from real controlled calls (ASR output, unrepaired) ----

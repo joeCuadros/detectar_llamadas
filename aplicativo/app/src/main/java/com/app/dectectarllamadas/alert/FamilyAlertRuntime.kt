@@ -4,7 +4,7 @@ import android.content.Context
 import com.app.dectectarllamadas.AppContainer
 import com.app.dectectarllamadas.asr.WhisperAsrWorker
 import com.app.dectectarllamadas.call.CallOriginTracker
-import com.app.dectectarllamadas.context.extractor.ContextExtractorPublishedState
+import com.app.dectectarllamadas.context.fraud.FraudPublishedState
 import com.app.dectectarllamadas.context.fraud.FraudTrafficLight
 import com.app.dectectarllamadas.history.CallHistoryTracker
 import com.app.dectectarllamadas.history.HistoryLight
@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Owned by AudioForegroundService while it listens, so alerts fire with the screen off.
- * Observes the extractor traffic light on its own coroutine, hands sends to a background
+ * Observes the fraud traffic light on its own coroutine, hands sends to a background
  * scheduler and keeps the call history up to date; it never runs on the RFCOMM receiver or
  * Whisper threads.
  */
@@ -29,7 +29,7 @@ internal class FamilyAlertRuntime private constructor(
 
     private fun observe() {
         scope.launch {
-            ContextExtractorPublishedState.updates.collect { publication ->
+            FraudPublishedState.updates.collect { publication ->
                 history?.let { tracker ->
                     runCatching { tracker.onLight(historyLight(publication.trafficLight), publication.fraudPatterns.map { it.name }) }
                 }

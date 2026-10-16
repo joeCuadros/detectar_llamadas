@@ -57,6 +57,18 @@ class MelPipelineTest {
         assertEquals(2,result.size); assertArrayEquals(good,result[0]); assertTrue(framer.discardedBytes > 0)
         assertEquals(2,MelStreamFramer().feed(good+wire(flags=1,offset=160)).size)
     }
+    @Test fun legacyPcmAndVadFramesAreDiscardedWithoutMelMutation() {
+        val first = wire(ByteArray(80) { 3 })
+        val second = wire(offset = 80)
+        val pcm = ByteArray(28).also { "PCM1".toByteArray().copyInto(it); it[16] = 0x40; it[17] = 0x1f; it[18] = 4 }
+        val vad = ByteArray(40).also { "VAD1".toByteArray().copyInto(it); it[16] = 0x40; it[17] = 0x1f; it[20] = 8 }
+        val original = first.copyOf()
+        val framer = MelStreamFramer()
+        val frames = (first + pcm + vad + second).flatMap { framer.feed(byteArrayOf(it)) }
+        assertEquals(2, frames.size)
+        assertArrayEquals(original, frames[0]); assertArrayEquals(second, frames[1])
+        assertEquals((pcm.size + vad.size).toLong(), framer.discardedBytes)
+    }
     @Test fun rejectBoundsWrongProfileFlagsAndCrc() {
         val good = wire()
         for (index in listOf(16,18,20,22,23,24,26,28)) {

@@ -1,7 +1,9 @@
 package com.app.dectectarllamadas
 
 import com.app.dectectarllamadas.asr.*
-import com.app.dectectarllamadas.context.*
+import com.app.dectectarllamadas.context.fraud.FraudPublication
+import com.app.dectectarllamadas.context.fraud.FraudPublishedState
+import com.app.dectectarllamadas.context.fraud.FraudTrafficLight
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -20,47 +22,51 @@ import java.util.concurrent.TimeUnit
 
 /** Publisher contract tests; no Android Main/UI timing or ASR speed claim. */
 class PublishedStateFlowTest {
-    @Test fun contextPublicationWakesIndependentObserversWithoutPolling() = runBlocking {
-        val owner=Any(); ContextPublishedState.claim(owner)
+    private fun red(sequence: Long)=FraudPublication(sequence,trafficLight=FraudTrafficLight.RED)
+
+    @Test fun fraudPublicationWakesIndependentObserversWithoutPolling() = runBlocking {
+        val owner=Any(); FraudPublishedState.claim(owner)
         val one=async(start=CoroutineStart.UNDISPATCHED) {
-            withTimeout(2000) { ContextPublishedState.assessmentUpdates.drop(1).first() }
+            withTimeout(2000) { FraudPublishedState.updates.drop(1).first() }
         }
         val two=async(start=CoroutineStart.UNDISPATCHED) {
-            withTimeout(2000) { ContextPublishedState.assessmentUpdates.drop(1).first() }
+            withTimeout(2000) { FraudPublishedState.updates.drop(1).first() }
         }
-        val value=ContextAssessment(ContextRisk.INDICATIONS)
-        ContextPublishedState.publish(owner,value)
+        val value=red(1)
+        assertTrue(FraudPublishedState.reserve(owner,1)); FraudPublishedState.publish(owner,value)
         assertEquals(value,one.await()); assertEquals(value,two.await())
-        assertEquals(value,ContextPublishedState.assessment)
-        ContextPublishedState.close(owner)
+        assertEquals(value,FraudPublishedState.value)
+        FraudPublishedState.close(owner,2,0)
     }
 
     @Test fun lateObserverGetsLatestAndCancelledObserverStops() = runBlocking {
-        val owner=Any(); ContextPublishedState.claim(owner)
-        val value=ContextAssessment(ContextRisk.INDICATIONS)
-        ContextPublishedState.publish(owner,value)
-        assertEquals(value,ContextPublishedState.assessmentUpdates.first())
-        val seen=mutableListOf<ContextAssessment>()
+        val owner=Any(); FraudPublishedState.claim(owner)
+        val value=red(1)
+        FraudPublishedState.reserve(owner,1); FraudPublishedState.publish(owner,value)
+        assertEquals(value,FraudPublishedState.updates.first())
+        val seen=mutableListOf<FraudPublication>()
         val observer=launch(start=CoroutineStart.UNDISPATCHED) {
-            ContextPublishedState.assessmentUpdates.collect { seen += it }
+            FraudPublishedState.updates.collect { seen += it }
         }
         observer.cancelAndJoin()
-        ContextPublishedState.close(owner); yield()
+        FraudPublishedState.close(owner,2,0); yield()
         assertEquals(listOf(value),seen)
     }
 
     @Test fun supersededAndClosedOwnersCannotReplaceObservableSnapshot() = runBlocking {
         val old=Any();val current=Any()
-        ContextPublishedState.claim(old);ContextPublishedState.claim(current)
-        val value=ContextAssessment(ContextRisk.INDICATIONS)
-        ContextPublishedState.publish(old,value)
-        assertEquals(ContextAssessment(),ContextPublishedState.assessmentUpdates.value)
-        ContextPublishedState.publish(current,value);ContextPublishedState.close(old)
-        assertEquals(value,ContextPublishedState.assessmentUpdates.value)
-        ContextPublishedState.close(current)
-        val stopped=ContextPublishedState.assessmentUpdates.value
-        ContextPublishedState.publish(current,value)
-        assertEquals(stopped,ContextPublishedState.assessmentUpdates.first())
+        FraudPublishedState.claim(old);FraudPublishedState.claim(current)
+        assertFalse(FraudPublishedState.reserve(old,1))
+        FraudPublishedState.publish(old,red(1))
+        assertEquals(FraudPublication(),FraudPublishedState.updates.value)
+        FraudPublishedState.reserve(current,1)
+        FraudPublishedState.publish(current,red(1));FraudPublishedState.close(old,2,0)
+        assertEquals(red(1),FraudPublishedState.updates.value)
+        FraudPublishedState.close(current,2,0)
+        val stopped=FraudPublishedState.updates.value
+        assertTrue(stopped.stopped)
+        FraudPublishedState.publish(current,red(2))
+        assertEquals(stopped,FraudPublishedState.updates.first())
     }
 
     @Test fun asrWorkerPublishesRecognizerResultWithoutUiTimer() = runBlocking {
