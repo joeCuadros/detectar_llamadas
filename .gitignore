@@ -27,6 +27,5 @@ aplicativo/.env
 .codegraph/
 __pycache__/
 aplicativo/*.log
-aplicativo/semanticbridge/build/
 aplicativo/aplicativo/
 .impeccable/questions/
