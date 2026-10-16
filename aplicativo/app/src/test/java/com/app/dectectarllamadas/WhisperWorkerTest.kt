@@ -183,7 +183,7 @@ class WhisperWorkerTest {
             assertEquals("ggml-base.bin",WhisperModels.select(root).file.name)
         } finally { root.deleteRecursively() }
     }
-    @Test fun newCallDropsStaleResultAndPendingQueueIsBounded() {
+    @Test fun newCallKeepsPreviousFinalInItsOwnCallAndPendingQueueIsBounded() {
         val root = Files.createTempDirectory("whisper-worker").toFile()
         root.resolve("models").mkdir(); root.resolve("models/ggml-tiny.bin").writeText("fixture")
         val entered = CountDownLatch(1); val release = CountDownLatch(1); val closed = CountDownLatch(1)
@@ -209,7 +209,9 @@ class WhisperWorkerTest {
             release.countDown(); await { WhisperAsrWorker.status.text.contains("new result") }
             assertFalse(WhisperAsrWorker.status.text.contains("OLD PRIVATE RESULT"))
             assertEquals(2,count.get())
-            await { root.resolve("diagnostics").listFiles()?.any { it.extension=="jsonl" && it.readText().contains("\"suppressed_outdated\":true") } == true }
+            // The previous call's final is not lost: it is saved in that call's own transcript.
+            await { root.resolve("transcripts").listFiles()?.any { it.name.startsWith("Llamada_1_1_") &&
+                runCatching { it.readText().contains("OLD PRIVATE RESULT") }.getOrDefault(false) } == true }
         } finally { release.countDown(); worker.close(); assertTrue(closed.await(4,TimeUnit.SECONDS)); root.deleteRecursively() }
     }
 }

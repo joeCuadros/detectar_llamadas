@@ -54,6 +54,8 @@ internal class WhisperAsrWorker(private val filesDir: File,
     companion object {
         /** Lower than default (0), above THREAD_PRIORITY_BACKGROUND (10). */
         private const val INFERENCE_NICE = 5
+        /** Bound on events held for the next call while the previous call's final finishes. */
+        private const val MAX_HELD_EVENTS = 64
         private val publishedStatus = MutableStateFlow(WhisperAsrStatus())
         val statusUpdates: StateFlow<WhisperAsrStatus> = publishedStatus.asStateFlow()
         val status: WhisperAsrStatus get() = publishedStatus.value
@@ -67,6 +69,8 @@ internal class WhisperAsrWorker(private val filesDir: File,
     private val fileIdentity = UUID.randomUUID().toString().take(8)
     private val owner: Long = synchronized(statusLock) { ++nextOwner; statusOwner = nextOwner; nextOwner }
     private var stopped = false
+    private var holding = false
+    private val heldEvents = ArrayDeque<MelEvent>()
     private var generation = 0L
     private var session: MelSession? = null
     private var pending: Job? = null
@@ -135,6 +139,15 @@ internal class WhisperAsrWorker(private val filesDir: File,
     }
     fun accept(event: MelEvent) = synchronized(lock) {
         if (stopped) return@synchronized
+        // A new call arrived while the previous one still had a final to transcribe: hold the new
+        // call's events until that final is saved instead of cancelling it (back-to-back calls).
+        if (holding) { if (heldEvents.size < MAX_HELD_EVENTS) heldEvents.addLast(event); return@synchronized }
+        if (event is MelEvent.Started && session != null && event.session != session && hasPendingFinal()) {
+            if (activeJob?.window?.provisional == true) cancelActive(all=true)
+            if (pending?.window?.provisional == true) { pending = deferredFinal; deferredFinal = null }
+            holding = true; heldEvents.addLast(event); lock.notifyAll()
+            return@synchronized
+        }
         when (event) {
             is MelEvent.Started -> {
                 cancelActive(all=true)
@@ -219,8 +232,17 @@ internal class WhisperAsrWorker(private val filesDir: File,
         close()
         return drained
     }
+    private fun hasPendingFinal() = activeJob?.window?.provisional == false ||
+        pending?.window?.provisional == false || deferredFinal != null
+    /** Events of the next call, released once the previous call's finals are saved. */
+    private fun takeReleasableHeldEvents(): List<MelEvent> = synchronized(lock) {
+        if (!holding || inFlight || pending != null || deferredFinal != null || savePending != null) return@synchronized emptyList()
+        holding = false
+        heldEvents.toList().also { heldEvents.clear() }
+    }
     fun close() = synchronized(lock) {
         if (stopped) return@synchronized
+        holding = false; heldEvents.clear()
         cancelActive(all=true)
         stopped = true; generation++; pending = null; deferredFinal = null; lock.notifyAll()
         publish("Whisper detenido",false)
@@ -252,6 +274,7 @@ internal class WhisperAsrWorker(private val filesDir: File,
                 }
                 if (stopped) break
                 saved?.let { persist(it) }
+                takeReleasableHeldEvents().forEach { accept(it) }
                 if (job == null) continue
                 val startedNs = System.nanoTime()
                 var accepted = false
