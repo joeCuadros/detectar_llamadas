@@ -89,7 +89,8 @@ internal class MelSessionAssembler(private val emit: (MelEvent) -> Unit) {
             frames++; receivedFrames++
             // A 3000-frame snapshot would be superseded at EOS/overflow,
             // spending native time ahead of the actual final. Retain it only.
-            if (frames == 1000 || frames == 2000) emitWindow(true)
+            // The 5 s snapshot gives the first text early in the call.
+            if (frames == 500 || frames == 1000 || frames == 2000) emitWindow(true)
         }
         expected = packet.offset + packet.frames*80L
         return true

@@ -57,7 +57,7 @@ class MelGapBridgeTest {
         val finals = events.filterIsInstance<MelEvent.Window>().filter { !it.provisional }
         // Same as a contiguous 3200-frame call: one commit and one EOS tail.
         assertEquals(listOf(2000,1200),finals.map { it.realFrames })
-        assertEquals(listOf(1000,2000),events.filterIsInstance<MelEvent.Window>().filter { it.provisional }.map { it.realFrames })
+        assertEquals(listOf(500,1000,2000),events.filterIsInstance<MelEvent.Window>().filter { it.provisional }.map { it.realFrames })
         assertEquals(finals[0].endOffset,finals[1].offset)
         assertEquals(offset,finals[1].endOffset)
     }
@@ -74,9 +74,9 @@ class MelGapBridgeTest {
         a.accept(eos(offset))
         val windows = events.filterIsInstance<MelEvent.Window>()
         val provisional = windows.filter { it.provisional }
-        assertEquals(listOf(1000,2000),provisional.map { it.realFrames })
-        assertEquals(listOf(0L,0L),provisional.map { it.offset })
-        assertEquals(listOf(80000L,168000L),provisional.map { it.endOffset })
+        assertEquals(listOf(500,1000,2000),provisional.map { it.realFrames })
+        assertEquals(listOf(0L,0L,0L),provisional.map { it.offset })
+        assertEquals(listOf(40000L,80000L,168000L),provisional.map { it.endOffset })
         val finals = windows.filter { !it.provisional }
         assertEquals(listOf(2000,1100),finals.map { it.realFrames })
         assertEquals(listOf(0L,168000L),finals.map { it.offset })

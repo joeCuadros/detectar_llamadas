@@ -17,7 +17,7 @@ class WhisperCancellationSmokeTest {
         val mel = FloatArray(240000)
         for ((jobId,threads) in listOf(0L to 1, -1L to 1, 1L to 0, 1L to (capacity+1))) {
             try {
-                WhisperNative.transcribeMelCancelable(0,mel,3000,100,threads,jobId)
+                WhisperNative.transcribeMelCancelable(0,mel,3000,100,threads,jobId,false)
                 fail("Invalid cancellable parameters accepted")
             } catch (_: IllegalArgumentException) { }
         }
@@ -31,10 +31,10 @@ class WhisperCancellationSmokeTest {
         val mel = MelSessionAssembler.normalize(FloatArray(80*100) { -10f },100)
         try {
             assertTrue(WhisperNative.cancelThrough(handle,1))
-            try { WhisperNative.transcribeMelCancelable(handle,mel,3000,100,threads,1); fail("Pre-start cancellation lost") }
+            try { WhisperNative.transcribeMelCancelable(handle,mel,3000,100,threads,1,false); fail("Pre-start cancellation lost") }
             catch (_: WhisperInferenceCancelledException) { }
             assertEquals(0L,WhisperNative.lastAbortObservedJob(handle)) // Pre-start guard, not upstream callback.
-            val next = WhisperNative.transcribeMelCancelable(handle,mel,3000,100,threads,2)
+            val next = WhisperNative.transcribeMelCancelable(handle,mel,3000,100,threads,2,false)
             assertNull(next.noSpeechProb)
             assertTrue(next.textTokenCount>=0)
         } finally { WhisperNative.close(handle) }
@@ -50,7 +50,7 @@ class WhisperCancellationSmokeTest {
         val entered = CountDownLatch(1)
         val outcome = AtomicReference<Throwable?>()
         val job = thread(name="WhisperAbortSmoke") {
-            try { entered.countDown(); WhisperNative.transcribeMelCancelable(handle,mel,3000,2000,threads,10) }
+            try { entered.countDown(); WhisperNative.transcribeMelCancelable(handle,mel,3000,2000,threads,10,false) }
             catch (error: Throwable) { outcome.set(error) }
         }
         try {
@@ -67,7 +67,7 @@ class WhisperCancellationSmokeTest {
             // Reuse the exact same native state after a real in-graph abort.
             // The new positive ID must not inherit either cancellation or partial segments.
             val nextMel = MelSessionAssembler.normalize(FloatArray(80*100) { -10f },100)
-            val recovered = WhisperNative.transcribeMelCancelable(handle,nextMel,3000,100,threads,11)
+            val recovered = WhisperNative.transcribeMelCancelable(handle,nextMel,3000,100,threads,11,false)
             assertNull(recovered.noSpeechProb)
             assertTrue(recovered.textTokenCount>=0)
             assertEquals("New job inherited stale callback cancellation",10L,WhisperNative.lastAbortObservedJob(handle))

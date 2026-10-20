@@ -188,7 +188,7 @@ class WhisperLatencyProbeTest {
             repeat(warmups + repeats) { index ->
                 val started = SystemClock.elapsedRealtimeNanos()
                 val result = if (productionCancelable) WhisperNative.transcribeMelCancelable(
-                    handle,mel,3000,realFrames,effectiveThreads,index+1L)
+                    handle,mel,3000,realFrames,effectiveThreads,index+1L,false)
                 else if (productionConfigured) WhisperNative.transcribeMelConfigured(
                     handle,mel,3000,realFrames,effectiveThreads)
                 else WhisperNative.transcribeMelBenchmarkTuned(

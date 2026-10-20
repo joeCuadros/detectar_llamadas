@@ -105,7 +105,9 @@ class WhisperWorkerTest {
             assertFalse(WhisperAsrWorker.status.incomplete)
             await { root.resolve("diagnostics").listFiles()?.any { it.extension=="jsonl" && it.readText().contains("\"source_end_offset\":245520") } == true }
             val metrics = root.resolve("diagnostics").listFiles()!!.single { it.extension=="jsonl" }.readText()
-            assertTrue(metrics.contains("\"suppressed_outdated\":true"))
+            // The in-flight provisional finishes and is published; the disjoint finals replace it.
+            assertFalse(metrics.contains("\"cancelled\":true"))
+            assertTrue(metrics.contains("replace_provisional"))
             assertTrue(metrics.contains("commit_disjoint_prefix"))
         } finally { release.countDown(); worker.close(); assertTrue(closed.await(4,TimeUnit.SECONDS)); root.deleteRecursively() }
     }

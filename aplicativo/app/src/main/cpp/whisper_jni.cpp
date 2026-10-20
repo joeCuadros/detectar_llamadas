@@ -120,6 +120,16 @@ void load_cpu_backend() {
         }
     });
 }
+// Decoder budget for one window, proportional to its real duration (~6 tokens/s of Spanish speech).
+// Pinned v1.7.6 checks max_tokens per decode pass ("max tokens per segment"): reaching it completes
+// the decoder. With no_timestamps one pass covers the whole window, so this bounds the beam-search
+// hallucination loop that otherwise runs to n_text_ctx/2-4=220 steps (59.7 s observed on device).
+// With timestamps each seek pass gets the same cap; the caller rejects implausibly long retries.
+constexpr int token_budget(int real_frames) {
+    return std::clamp((real_frames * 6 + 99) / 100, 16, 224);
+}
+static_assert(token_budget(1) == 16 && token_budget(500) == 30 && token_budget(3000) == 180);
+
 // NewStringUTF consumes modified UTF-8; construct through Java's UTF-8 decoder instead.
 jstring utf8_string(JNIEnv *env, const std::string &text) {
     auto bytes = env->NewByteArray(static_cast<jsize>(text.size()));
@@ -185,7 +195,7 @@ Java_com_app_dectectarllamadas_asr_WhisperNative_openBenchmark(
 static jobject transcribe_mel_result(
         JNIEnv *env, jlong handle, jfloatArray mel, jint padded_frames, jint real_frames, bool detailed,
         int decoder_beam = 5, int benchmark_threads = 0, int benchmark_audio_ctx = 0,
-        int production_threads = 0, jlong job_id = 0) {
+        int production_threads = 0, jlong job_id = 0, bool timestamps = false) {
     if (decoder_beam != 1 && decoder_beam != 3 && decoder_beam != 5) {
         fail(env,"java/lang/IllegalArgumentException","Decoder beam must be 1, 3 or 5"); return nullptr;
     }
@@ -226,7 +236,7 @@ static jobject transcribe_mel_result(
         params.translate = false;
         params.detect_language = false;
         params.no_context = true;
-        params.no_timestamps = true;
+        params.no_timestamps = !timestamps; // Timestamps only for the under-transcription retry.
         params.token_timestamps = false;
         params.print_special = false;
         params.print_progress = false;
@@ -240,6 +250,8 @@ static jobject transcribe_mel_result(
         params.temperature = 0.0f;
         params.temperature_inc = 0.0f;
         params.suppress_nst = true;
+        // Production paths only; offline benchmarks keep upstream's uncapped decode.
+        if (production_threads > 0) params.max_tokens = token_budget(real_frames);
         if (job_id > 0) {
             params.abort_callback = abort_cancelled_job;
             params.abort_callback_user_data = &cancellation;
@@ -324,12 +336,13 @@ Java_com_app_dectectarllamadas_asr_WhisperNative_transcribeMelConfigured(
 extern "C" JNIEXPORT jobject JNICALL
 Java_com_app_dectectarllamadas_asr_WhisperNative_transcribeMelCancelable(
         JNIEnv *env, jobject, jlong handle, jfloatArray mel, jint padded_frames,
-        jint real_frames, jint threads, jlong job_id) {
+        jint real_frames, jint threads, jlong job_id, jboolean timestamps) {
     const auto capacity = std::max(1u,std::min(8u,std::thread::hardware_concurrency()));
     if (job_id < 1 || threads < 1 || static_cast<unsigned>(threads) > capacity) {
         fail(env,"java/lang/IllegalArgumentException","Invalid cancellable production job/thread count"); return nullptr;
     }
-    return transcribe_mel_result(env,handle,mel,padded_frames,real_frames,true,5,0,0,threads,job_id);
+    return transcribe_mel_result(env,handle,mel,padded_frames,real_frames,true,5,0,0,threads,job_id,
+        timestamps == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

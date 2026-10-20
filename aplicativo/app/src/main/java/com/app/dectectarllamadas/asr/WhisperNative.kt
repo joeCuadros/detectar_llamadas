@@ -19,9 +19,10 @@ object WhisperNative {
     /** Production CPU profile: full context, beam 5, unchanged Spanish decoder. */
     external fun transcribeMelConfigured(handle: Long, melMajor: FloatArray,
         paddedFrames: Int, realFrames: Int, effectiveThreads: Int): WhisperResult
-    /** Positive monotonically increasing IDs per engine; pre-start cancellation persists. */
+    /** Positive monotonically increasing IDs per engine; pre-start cancellation persists.
+     * timestamps=false is the production decode; true is the under-transcription retry only. */
     external fun transcribeMelCancelable(handle: Long, melMajor: FloatArray,
-        paddedFrames: Int, realFrames: Int, effectiveThreads: Int, jobId: Long): WhisperResult
+        paddedFrames: Int, realFrames: Int, effectiveThreads: Int, jobId: Long, timestamps: Boolean): WhisperResult
     /** Lock-free wrt inference; closed handles return false. Never resets the cancellation watermark. */
     external fun cancelThrough(handle: Long, jobId: Long): Boolean
     /** Diagnostic job ID actually observed by the upstream abort callback; no private content. */

@@ -17,12 +17,12 @@ class MelPipelineTest {
             ByteArray(640) { i -> ((i%80)+80).toByte() })) }
         a.close(false)
         val windows = events.filterIsInstance<MelEvent.Window>()
-        assertEquals(listOf(1000,2000,3000),windows.map { it.realFrames })
-        assertEquals(listOf(true,true,false),windows.map { it.provisional })
+        assertEquals(listOf(500,1000,2000,3000),windows.map { it.realFrames })
+        assertEquals(listOf(true,true,true,false),windows.map { it.provisional })
         assertTrue(windows.all { it.offset == 0L })
         for(w in windows) assertArrayEquals(MelSessionAssembler.normalize(raw,w.realFrames),w.mel,0f)
         for(b in 0 until 80) for(f in 0 until 1000)
-            assertEquals(windows[0].mel[b*3000+f],windows[2].mel[b*3000+f],0f)
+            assertEquals(windows[1].mel[b*3000+f],windows[3].mel[b*3000+f],0f)
         assertEquals(1,events.filterIsInstance<MelEvent.Ended>().size)
     }
     private fun wire(q: ByteArray = ByteArray(80), offset: Int = 0, session: Int = 7, flags: Int = 4): ByteArray {
@@ -178,7 +178,7 @@ class MelPipelineTest {
         // No time-based inference: until another real frame or EOS arrives,
         // the bounded full buffer remains unchanged. Heartbeats are not EOS.
         val before = events.size
-        assertEquals(listOf(1000,2000),events.filterIsInstance<MelEvent.Window>().map { it.realFrames })
+        assertEquals(listOf(500,1000,2000),events.filterIsInstance<MelEvent.Window>().map { it.realFrames })
         repeat(3) { assertTrue(assembler.accept(MelPacket(123,7,240000,0,2,ByteArray(0)))) }
         assertEquals(before,events.size)
         assertEquals(3000L,assembler.receivedFrames)
