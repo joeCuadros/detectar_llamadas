@@ -9,7 +9,7 @@ internal enum class FraudRiskLevel { NONE, WATCH, POSSIBLE, HIGH }
 
 internal enum class FraudPattern {
     CREDENTIAL_HARVEST, IMPERSONATION_PRESSURE, PAYMENT_PRESSURE, REMOTE_ACCESS_PRESSURE, FAMILY_EMERGENCY_MONEY,
-    SENSITIVE_DATA_PRESSURE, COERCIVE_REQUEST
+    SENSITIVE_DATA_PRESSURE, COERCIVE_REQUEST, EXTORTION_THREAT
 }
 
 /** User-facing traffic light: GREEN no relevant indicators, YELLOW resembles fraud, RED complete fraud pattern.
@@ -115,12 +115,24 @@ internal class CallRiskAccumulator(private val source: FraudCueSource = Fragment
 
         val requests = cues(FraudConcept.REQUEST)
         val credentials = cues(FraudConcept.CREDENTIAL)
+        val secrets = credentials.filter { it.cue.weight > FraudConceptLexicon.ACCOUNT_DATA_WEIGHT }
+        val accountData = credentials.filter { it.cue.weight <= FraudConceptLexicon.ACCOUNT_DATA_WEIGHT }
         // CREDENTIAL_HARVEST
-        near(requests, credentials)?.let { (r, c) ->
-            val context = support(FraudConcept.AUTHORITY, FraudConcept.PRETEXT, FraudConcept.URGENCY,
-                FraudConcept.THREAT_CONSEQUENCE, FraudConcept.SECRECY_ISOLATION)
-            hits += FraudPatternHit(FraudPattern.CREDENTIAL_HARVEST, if (context.isEmpty()) FraudRiskLevel.POSSIBLE else FraudRiskLevel.HIGH)
-            used += r; used += c; use(*context.toTypedArray())
+        val harvestContext = support(FraudConcept.AUTHORITY, FraudConcept.PRETEXT, FraudConcept.URGENCY,
+            FraudConcept.THREAT_CONSEQUENCE, FraudConcept.SECRECY_ISOLATION)
+        val secretAsk = near(requests, secrets)
+        if (secretAsk != null) {
+            val (r, c) = secretAsk
+            hits += FraudPatternHit(FraudPattern.CREDENTIAL_HARVEST, if (harvestContext.isEmpty()) FraudRiskLevel.POSSIBLE else FraudRiskLevel.HIGH)
+            used += r; used += c; use(*harvestContext.toTypedArray())
+        } else near(requests, accountData)?.let { (r, c) ->
+            // An account number or DNI is asked for legitimately too (salary, contracts): it needs fraud context, and a
+            // bare opening ("te llamo de ...") does not count as a claimed institution.
+            val context = harvestContext.filter { it != FraudConcept.AUTHORITY || has(it, 0.8) }
+            if (context.isNotEmpty()) {
+                hits += FraudPatternHit(FraudPattern.CREDENTIAL_HARVEST, if (context.size >= 2) FraudRiskLevel.HIGH else FraudRiskLevel.POSSIBLE)
+                used += r; used += c; use(*context.toTypedArray())
+            }
         }
         // IMPERSONATION_PRESSURE: covers deformed or missing imperatives.
         val strongMoney = cues(FraudConcept.MONEY_MOVE, 0.8)
@@ -177,6 +189,12 @@ internal class CallRiskAccumulator(private val source: FraudCueSource = Fragment
             hits += FraudPatternHit(FraudPattern.COERCIVE_REQUEST, FraudRiskLevel.POSSIBLE)
             used += requests.take(2); use(FraudConcept.THREAT_CONSEQUENCE, FraudConcept.URGENCY)
         }
+        // EXTORTION_THREAT: a threat of harm to the person or their family; with a money demand it is a complete pattern.
+        if (has(FraudConcept.HARM_THREAT)) {
+            val demand = money.isNotEmpty() || requests.isNotEmpty()
+            hits += FraudPatternHit(FraudPattern.EXTORTION_THREAT, if (demand) FraudRiskLevel.HIGH else FraudRiskLevel.POSSIBLE)
+            used += cues(FraudConcept.HARM_THREAT, 0.6).take(3); used += money.take(2); used += requests.take(2)
+        }
 
         val score = by.entries.sumOf { (c, list) -> (CONCEPT_WEIGHT[c] ?: 1.0) * list.maxOf { it.cue.weight } }
         val sensitive = listOf(FraudConcept.CREDENTIAL, FraudConcept.REMOTE_ACCESS).any { has(it, 0.8) } || strongMoney.isNotEmpty()
@@ -194,10 +212,11 @@ internal class CallRiskAccumulator(private val source: FraudCueSource = Fragment
         private const val PROXIMITY = 2
         private const val MAX_EVIDENCE = 32
         /** Minimum cue weight for a concept to act as supporting context. */
-        private val SUPPORT_WEIGHT = mapOf(FraudConcept.URGENCY to 0.8, FraudConcept.FAMILY_EMERGENCY to 0.8)
+        private val SUPPORT_WEIGHT = mapOf(FraudConcept.URGENCY to 0.8, FraudConcept.FAMILY_EMERGENCY to 0.8,
+            FraudConcept.HARM_THREAT to 0.8)
         private val CONCEPT_WEIGHT = mapOf(FraudConcept.CREDENTIAL to 2.0, FraudConcept.MONEY_MOVE to 1.5,
             FraudConcept.REMOTE_ACCESS to 1.5, FraudConcept.REQUEST to 1.0, FraudConcept.AUTHORITY to 1.0,
             FraudConcept.THREAT_CONSEQUENCE to 1.0, FraudConcept.URGENCY to 0.8, FraudConcept.SECRECY_ISOLATION to 1.2,
-            FraudConcept.PRETEXT to 0.8, FraudConcept.FAMILY_EMERGENCY to 1.2)
+            FraudConcept.PRETEXT to 0.8, FraudConcept.FAMILY_EMERGENCY to 1.2, FraudConcept.HARM_THREAT to 1.5)
     }
 }

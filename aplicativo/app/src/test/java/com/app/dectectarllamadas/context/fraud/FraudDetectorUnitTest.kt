@@ -309,6 +309,119 @@ class FraudDetectorUnitTest {
         assertTrue(r.level >= FraudRiskLevel.POSSIBLE)
     }
 
+    // ---- Regressions: real test calls that scored NONE ----
+
+    private val realBankDataCall = "Hola, les llamamos del VCP, porque se detectó un movimiento inesperado en el 50 y necesitamos " +
+        "el número de cuentas y la ejecución para poder verificar el movimiento por favor."
+    private val realExtortionCall = "Y ahora tengo en la mira, tengo en la mía aquí, a todos los días, a tus hermanos, a tus familia, " +
+        "a todos, a caer ahora. Así que ahora me hizo un comiso de ahora y me pasó nada por la hora. En el mañana, en el sábado. " +
+        "¿Qué? ¿Cómo me hace el dinero ahora?"
+
+    @Test fun asrBankAcronymsAndOpeningVariantsAreAuthority() {
+        assertTrue(active("Hola, les llamamos del VCP.", FraudConcept.AUTHORITY))
+        assertTrue(active("Lo llamamos de la central para su caso.", FraudConcept.AUTHORITY))
+        assertTrue(active("Te llamamos del área de clientes.", FraudConcept.AUTHORITY))
+        assertTrue(active("Le estamos llamando de la oficina principal.", FraudConcept.AUTHORITY))
+        assertTrue(active("Buenas, le habla Juan del be ce pe.", FraudConcept.AUTHORITY))
+    }
+
+    @Test fun moneyWordIsNotFuzzilyAnAuthority() {
+        // "dinero" was fuzzily matched to the card brand "diners".
+        assertFalse(any("¿Cómo me hace el dinero ahora?", FraudConcept.AUTHORITY))
+        assertTrue(active("Le llamamos de Diners Club.", FraudConcept.AUTHORITY))
+    }
+
+    @Test fun unexpectedMovementIsAThreat() {
+        assertTrue(active("Se detectó un movimiento inesperado en su cuenta", FraudConcept.THREAT_CONSEQUENCE))
+        assertTrue(active("Tiene movimientos inusuales y un consumo no reconocido", FraudConcept.THREAT_CONSEQUENCE))
+    }
+
+    @Test fun accountDataIsAWeakCredential() {
+        val cue = extractor.cues("necesitamos el número de cuentas").first { it.concept == FraudConcept.CREDENTIAL }
+        assertTrue(cue.active)
+        assertEquals(0.6, cue.weight, 1e-9)
+        assertTrue(active("dígame su DNI", FraudConcept.CREDENTIAL))
+        assertFalse(active("te paso mi número de cuenta", FraudConcept.CREDENTIAL))
+    }
+
+    @Test fun realBankDataRequestIsHigh() {
+        val variants = listOf(
+            listOf(realBankDataCall),
+            listOf("Hola, les llamamos del VCP, porque se detectó un movimiento inesperado en el 50",
+                "y necesitamos el número de cuentas y la ejecución para poder verificar el movimiento por favor."),
+            listOf("Hola les yamamos del bcp porque se detecto un mobimiento inesperado", "en el 50 y necesitamos el numero de cuenta",
+                "y la ejecucion para poder berificar el movimiento por favor"),
+            listOf("Buenas, le estamos llamando del BSP.", "Hay un movimiento extraño en su cuenta.",
+                "Necesitamos los datos de su tarjeta para validar."))
+        for (v in variants) {
+            val r = runCall(*v.toTypedArray())
+            assertEquals(v.joinToString(" | "), FraudRiskLevel.HIGH, r.level)
+            assertTrue(r.patterns.any { it.pattern == FraudPattern.CREDENTIAL_HARVEST })
+        }
+    }
+
+    @Test fun accountDataRequestWithoutFraudContextIsNotAnAlert() {
+        val calls = listOf(
+            listOf("Hola Juan, soy Carla de recursos humanos.", "Para depositarle su sueldo necesito su número de cuenta."),
+            listOf("Te llamo de la oficina, pásame tu número de cuenta para depositarte el pago de este mes.", "Así te llega el viernes."),
+            listOf("Para el contrato necesito tu número de DNI y tus datos bancarios."))
+        for (c in calls) {
+            val r = runCall(*c.toTypedArray())
+            assertTrue("${r.level} ${r.patterns} ${c.joinToString(" | ")}", r.level < FraudRiskLevel.POSSIBLE)
+        }
+    }
+
+    @Test fun excludedMoneyVerbIsNotRescuedByGluingTheNextWord() {
+        assertFalse(any("ya quedó depositado el viernes", FraudConcept.MONEY_MOVE))
+        assertFalse(any("es para depositarte el viernes", FraudConcept.MONEY_MOVE))
+        assertTrue(any("tiene que depositar el viernes", FraudConcept.MONEY_MOVE))
+        assertTrue(any("Transfiera ahora", FraudConcept.MONEY_MOVE))
+    }
+
+    @Test fun accountDataRequestWithOneContextIsPossible() {
+        val r = runCall("Necesito su número de cuenta para verificar.")
+        assertEquals(FraudRiskLevel.POSSIBLE, r.level)
+        assertTrue(r.patterns.any { it.pattern == FraudPattern.CREDENTIAL_HARVEST })
+    }
+
+    @Test fun realExtortionIsHigh() {
+        val variants = listOf(
+            listOf(realExtortionCall),
+            listOf("Y ahora tengo en la mira, tengo en la mía aquí, a todos los días, a tus hermanos, a tus familia, a todos, a caer ahora.",
+                "Así que ahora me hizo un comiso de ahora y me pasó nada por la hora. En el mañana, en el sábado.",
+                "¿Qué? ¿Cómo me hace el dinero ahora?"),
+            listOf("Ahora te tengo en la mira a ti y a tus ermanos, a tu familia, a todos.",
+                "Así que ahora, ¿como me haces el dinero ahora?"),
+            listOf("Sabemos donde vive tu familia.", "Si no pagas el cupo le va a pasar algo a tus hijos."))
+        for (v in variants) {
+            val r = runCall(*v.toTypedArray())
+            assertEquals(v.joinToString(" | "), FraudRiskLevel.HIGH, r.level)
+            assertTrue(r.patterns.any { it.pattern == FraudPattern.EXTORTION_THREAT })
+        }
+    }
+
+    @Test fun harmThreatWithoutMoneyIsPossible() {
+        val r = runCall("Te tenemos vigilado.", "Sabemos dónde trabajas y a qué hora sales.")
+        assertEquals(FraudRiskLevel.POSSIBLE, r.level)
+        assertTrue(r.patterns.any { it.pattern == FraudPattern.EXTORTION_THREAT })
+    }
+
+    @Test fun dampenedOrFigurativeHarmIsNotExtortion() {
+        assertFalse(active("Me dijeron que lo iban a matar", FraudConcept.HARM_THREAT))
+        assertFalse(active("Ten cuidado, si te amenazan con hacerte daño, cuelga y llama a la policía.", FraudConcept.HARM_THREAT))
+        assertFalse(active("No te voy a hacer daño, tranquilo.", FraudConcept.HARM_THREAT))
+        assertEquals(FraudRiskLevel.NONE, runCall("Tranquila mamá, no le va a pasar nada.", "Después te paso la plata del almuerzo.").level)
+        assertTrue(runCall("Me voy a matar estudiando para el examen.", "Después te pago lo que te debo.").level < FraudRiskLevel.POSSIBLE)
+        assertTrue(runCall("Saludos a tu familia.", "Mañana te pago el almuerzo.").level < FraudRiskLevel.POSSIBLE)
+        assertTrue(runCall("Tenemos tu pedido listo.", "Puede pagar en la tienda.").level < FraudRiskLevel.POSSIBLE)
+    }
+
+    @Test fun extortionWarningAdvisesCallingThePolice() {
+        val warning = ContextualFraudWarning.from(runCall(realExtortionCall))!!
+        assertTrue(warning.heading.startsWith("Alto riesgo de fraude"))
+        assertTrue(warning.detail.contains("105"))
+    }
+
     @Test fun trafficLightMapsLevels() {
         assertEquals(FraudTrafficLight.GREEN, FraudTrafficLight.of(CallRiskAssessment.NONE))
         val possible = runCall("Le llamo del banco.", "Dígame el código que le llegó.")

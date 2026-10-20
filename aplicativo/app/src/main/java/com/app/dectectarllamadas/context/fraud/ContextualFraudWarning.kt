@@ -11,6 +11,7 @@ import com.app.dectectarllamadas.context.extractor.ScopedSupport
 /** Maps a call-level assessment (level >= POSSIBLE) to the existing behavior-warning UI path. */
 internal object ContextualFraudWarning {
     private const val ADVICE = "No compartas claves ni códigos, no transfieras; cuelga y llama tú al número oficial."
+    private const val EXTORTION_ADVICE = "No pagues ni des datos; cuelga y llama a la policía (105)."
 
     private val HEADLINES = mapOf(
         FraudPattern.CREDENTIAL_HARVEST to "piden tu clave o código",
@@ -19,11 +20,13 @@ internal object ContextualFraudWarning {
         FraudPattern.REMOTE_ACCESS_PRESSURE to "piden instalar algo o acceder a tu equipo",
         FraudPattern.FAMILY_EMERGENCY_MONEY to "supuesta emergencia familiar pide dinero",
         FraudPattern.SENSITIVE_DATA_PRESSURE to "presión alrededor de tus claves o códigos",
-        FraudPattern.COERCIVE_REQUEST to "te exigen algo con plazo y amenaza")
+        FraudPattern.COERCIVE_REQUEST to "te exigen algo con plazo y amenaza",
+        FraudPattern.EXTORTION_THREAT to "amenaza de daño o extorsión")
 
     private val INDICATORS = linkedMapOf(
         FraudConcept.AUTHORITY to "dice ser de un banco, empresa o autoridad",
         FraudConcept.FAMILY_EMERGENCY to "habla de una emergencia de un familiar",
+        FraudConcept.HARM_THREAT to "amenaza con hacerte daño a ti o a tu familia",
         FraudConcept.THREAT_CONSEQUENCE to "menciona bloqueos, cargos, deudas u otras consecuencias",
         FraudConcept.PRETEXT to "usa un pretexto (verificar identidad, reembolso, premio, préstamo)",
         FraudConcept.REQUEST to "te pide que entregues o hagas algo",
@@ -40,7 +43,8 @@ internal object ContextualFraudWarning {
         val concepts = a.evidence.map { it.concept }.toSet()
         val indicators = INDICATORS.filterKeys { it in concepts }.values
         val coverage = if (a.coverageIncomplete) " Parte del audio no se entendió; la evaluación puede cambiar." else ""
-        val detail = "Indicios en la llamada: ${indicators.joinToString("; ")}. $ADVICE$coverage"
+        val advice = if (top == FraudPattern.EXTORTION_THREAT) EXTORTION_ADVICE else ADVICE
+        val detail = "Indicios en la llamada: ${indicators.joinToString("; ")}. $advice$coverage"
         val (action, objectType) = when (top) {
             FraudPattern.CREDENTIAL_HARVEST, FraudPattern.SENSITIVE_DATA_PRESSURE -> ClauseAction.DISCLOSE to ClauseObject.CREDENTIAL
             FraudPattern.COERCIVE_REQUEST -> ClauseAction.UNKNOWN to ClauseObject.UNKNOWN
@@ -48,6 +52,8 @@ internal object ContextualFraudWarning {
                 if (FraudConcept.CREDENTIAL in concepts) ClauseAction.DISCLOSE to ClauseObject.CREDENTIAL else ClauseAction.TRANSFER to ClauseObject.MONEY
             FraudPattern.PAYMENT_PRESSURE, FraudPattern.FAMILY_EMERGENCY_MONEY -> ClauseAction.TRANSFER to ClauseObject.MONEY
             FraudPattern.REMOTE_ACCESS_PRESSURE -> ClauseAction.INSTALL to ClauseObject.REMOTE_ACCESS
+            FraudPattern.EXTORTION_THREAT ->
+                if (FraudConcept.MONEY_MOVE in concepts) ClauseAction.TRANSFER to ClauseObject.MONEY else ClauseAction.UNKNOWN to ClauseObject.UNKNOWN
         }
         val evidence = a.evidence.map { BehaviorEvidence(evidenceKind(it.concept),
             ScopedSupport(it.fragmentOffset, it.fragmentEnd, it.provisional, it.span)) }
@@ -66,5 +72,6 @@ internal object ContextualFraudWarning {
         FraudConcept.REMOTE_ACCESS -> BehaviorEvidenceKind.REMOTE_ACCESS
         FraudConcept.PRETEXT -> BehaviorEvidenceKind.DECLARED_PURPOSE
         FraudConcept.FAMILY_EMERGENCY -> BehaviorEvidenceKind.FAMILY_EMERGENCY
+        FraudConcept.HARM_THREAT -> BehaviorEvidenceKind.ADVERSE_CONSEQUENCE
     }
 }

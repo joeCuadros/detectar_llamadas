@@ -54,6 +54,7 @@ class AlertMessageFormatterTest {
             FraudPattern.IMPERSONATION_PRESSURE to "alguien dice ser de un banco, empresa o autoridad y le presiona por sus datos o su dinero",
             FraudPattern.SENSITIVE_DATA_PRESSURE to "le presionan para que entregue datos privados, como claves o códigos",
             FraudPattern.COERCIVE_REQUEST to "le exigen algo con un plazo y con amenazas",
+            FraudPattern.EXTORTION_THREAT to "le amenazan con hacerle daño o dañar a su familia (posible extorsión)",
         )
         assertEquals(FraudPattern.entries.toSet(), expected.keys)
         expected.forEach { (pattern, text) ->
@@ -81,6 +82,15 @@ class AlertMessageFormatterTest {
         assertTrue(text.contains("Nivel: AMARILLO (posible estafa)\n"))
         assertTrue(text.contains("Qué hacer: llama a Carmen por otra línea para confirmar que está bien. " +
             "Si le piden claves, códigos o dinero, dile que cuelgue.\n"))
+    }
+
+    @Test fun extortionAddsPoliceGuidance() {
+        val red = format(content(patterns = listOf(FraudPattern.EXTORTION_THREAT))).single()
+        assertTrue(red.contains("Qué hacer: llama ahora a Carmen por otra línea y dile que cuelgue. Que no dé claves, códigos ni dinero. " +
+            "Si hay amenazas, llamen a la policía (105).\n"))
+        val yellow = format(content(level = AlertLevel.YELLOW, patterns = listOf(FraudPattern.EXTORTION_THREAT))).single()
+        assertTrue(yellow.contains("Si hay amenazas, llamen a la policía (105).\n"))
+        assertFalse(format().single().contains("105"))
     }
 
     @Test fun unknownCallerIsExplicit() =

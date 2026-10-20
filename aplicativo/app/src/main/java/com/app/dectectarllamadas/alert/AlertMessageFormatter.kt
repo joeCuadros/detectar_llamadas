@@ -24,6 +24,7 @@ internal object AlertMessageFormatter {
     private const val FOLLOW_UP = "La parte más reciente de la conversación va en los siguientes mensajes. " +
         "La conversación completa queda en el Historial de la app."
     private const val NO_TRANSCRIPT = "Lo que se dijo hasta ahora: todavía no hay transcripción."
+    private const val POLICE = "Si hay amenazas, llamen a la policía (105)."
     private const val TEST_HEADER = "MENSAJE DE PRUEBA. No es una alerta real y no hay ninguna llamada en riesgo."
     private const val TEST_FOOTER = "Fin del mensaje de prueba. No necesitas responder."
     private const val TEST_TRANSCRIPT = "(Ejemplo) Le llamo del banco, necesito el código que le llegó por mensaje."
@@ -73,6 +74,7 @@ internal object AlertMessageFormatter {
         val level = if (red) "ROJO (alto riesgo)" else "AMARILLO (posible estafa)"
         val action = if (red) "llama ahora a $name por otra línea y dile que cuelgue. Que no dé claves, códigos ni dinero."
         else "llama a $name por otra línea para confirmar que está bien. Si le piden claves, códigos o dinero, dile que cuelgue."
+        val police = if (FraudPattern.EXTORTION_THREAT in content.patterns) " $POLICE" else ""
         val caller = content.callerNumber?.let(PeruPhone::display) ?: "número no disponible"
         val time = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).apply { this.timeZone = timeZone }
             .format(Date(content.atMillis))
@@ -82,7 +84,7 @@ internal object AlertMessageFormatter {
             "Nivel: $level\n" +
             "Llamada de: $caller\n" +
             "Hora: $time\n" +
-            "Qué hacer: $action\n" +
+            "Qué hacer: $action$police\n" +
             "Este aviso es automático y puede equivocarse: no confirma que sea una estafa.\n" +
             "No se envía audio: el dispositivo solo transcribe."
     }

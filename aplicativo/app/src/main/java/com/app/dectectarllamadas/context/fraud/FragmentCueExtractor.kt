@@ -231,6 +231,9 @@ internal class FragmentCueExtractor(private val lexicon: FraudConceptLexicon = F
     private fun consume(tokens: List<FraudToken>, i: Int, pt: PatternToken, p: LexiconPattern): Pair<Int, Boolean>? {
         val t = tokens[i]
         tokenMatch(t.text, t.fold, pt, p)?.let { return (i + 1) to it }
+        // A token that already carries the prefix was rejected on its own (e.g. excluded "depositarte"): gluing the
+        // next word ("depositarte el") must not bypass that decision.
+        if (pt.prefix && (t.text.startsWith(pt.stem) || t.fold.startsWith(pt.fold))) return null
         val n = tokens.getOrNull(i + 1) ?: return null
         if (n.clause != t.clause || t.text.length < 2 || n.text.length < 2) return null
         val joined = t.text + n.text

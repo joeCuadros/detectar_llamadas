@@ -3,7 +3,7 @@ package com.app.dectectarllamadas.context.fraud
 /** Interpretable fraud-relevant concepts observed in a fragment. Not a fraud verdict by themselves. */
 internal enum class FraudConcept {
     AUTHORITY, CREDENTIAL, REQUEST, URGENCY, THREAT_CONSEQUENCE, SECRECY_ISOLATION,
-    MONEY_MOVE, REMOTE_ACCESS, PRETEXT, FAMILY_EMERGENCY
+    MONEY_MOVE, REMOTE_ACCESS, PRETEXT, FAMILY_EMERGENCY, HARM_THREAT
 }
 
 /** Local modifiers that dampen or qualify nearby cues; never call-global. */
@@ -34,9 +34,12 @@ internal class FraudConceptLexicon(
         val FUZZY_BLOCKLIST = setOf("clase", "clases", "llave", "llaves", "clavo", "calle", "blanco", "blanca", "duda",
             "dudas", "cuento", "mucha", "mucho", "nombre", "hombre", "cobre", "cabra", "pedido", "perdido", "partido",
             "tarjetero", "codo", "cogido", "toque", "tome", "tomen", "barco", "banda", "bando", "suspenso", "clavel", "pasaje", "masaje", "mensaje", "deposito", "seguro", "segura", "invitar",
-            "visitar", "insistir", "instante", "estado", "pagina", "hablar", "llamar", "contar", "cantar")
+            "visitar", "insistir", "instante", "estado", "pagina", "hablar", "llamar", "contar", "cantar", "dinero", "dineros")
 
         val FUZZY_BLOCKLIST_FOLDS: Set<String> by lazy { FUZZY_BLOCKLIST.mapTo(HashSet()) { FraudTextNormalizer.phoneticFold(it) } }
+
+        /** Account/identity data ("numero de cuenta", "DNI"): weaker than a secret credential. */
+        const val ACCOUNT_DATA_WEIGHT = 0.6
 
         val NEGATIONS = setOf("no", "nunca", "jamas", "ni", "tampoco", "ningun", "ninguna", "ninguno")
 
@@ -64,8 +67,9 @@ internal class FraudConceptLexicon(
         private fun build(block: Builder.() -> Unit) = Builder().apply(block).list
 
         // Inbound / past / reported verb endings: "depositado", "depositaremos", "yapeara" are not a current move.
+        // "depositarte/transferirle": money sent TO the listener (salary, refund), not a move asked of them.
         private val MONEY_EXCLUDE = listOf("ado", "ada", "ados", "adas", "ido", "ida", "remos", "ramos", "ara", "aran",
-            "iera", "ieran", "aba", "aban", "aste", "io", "amos", "imos")
+            "iera", "ieran", "aba", "aban", "aste", "io", "amos", "imos", "arte", "arle", "arles", "irte", "irle", "irles")
 
         val DEFAULT: FraudConceptLexicon by lazy {
             val c = LinkedHashMap<FraudConcept, List<LexiconPattern>>()
@@ -81,11 +85,15 @@ internal class FraudConceptLexicon(
                     "juzgado", "juez", "poder judicial", "sunat", "reniec", "sbs", "superintendencia", "indecopi", "essalud",
                     "ministerio", "migraciones", "microsoft", "google", "mercado libre", "saga falabella", "ripley", "plaza vea",
                     "soporte", "area de tarjetas", "portabilidad", "inversiones")
+                // ASR renderings of bank acronyms ("BCP" -> "VCP"/"be ce pe"); short tokens are never fuzzy.
+                add(1.0, "vcp", "bsp", "be ce pe", "ve ce pe", "bbv", "bebeva", fuzzy = false)
                 add(0.6, "le llamamos de", "le llamo de", "le llamo del", "le habla", "le hablamos", "le saluda", "le llama",
                     "somos de", "somos del", "soy de", "soy del", "le hablo de", "le escribimos de", "le contactamos", "de parte de",
                     "le hablo desde", "le llamo desde", "le atiende", "le contacta", "le contacto desde", "represento",
                     "soy agente", "soy representante", "soy responsable", "soy encargado", "llamo como", "soy supervisor",
-                    fuzzy = false)
+                    "les llamamos de", "les llamamos del", "lo llamamos de", "lo llamamos del", "la llamamos de",
+                    "la llamamos del", "te llamamos de", "te llamamos del", "te llamo de", "te llamo del",
+                    "le estamos llamando de", "le estamos llamando del", fuzzy = false)
             }
             c[FraudConcept.CREDENTIAL] = build {
                 add(1.0, "contrasena", "contrasenas", "password", "clave secreta", "clave de internet", "clave sol", "clave dinamica",
@@ -96,6 +104,10 @@ internal class FraudConceptLexicon(
                     "frase de recuperacion", "codigo que le lleg*", "codigo que te lleg*", "numero que le lleg*", "numero que le aparece",
                     "numero que te aparece", "numero que aparece", "numeros que le lleg*")
                 add(0.8, "codigo", "codigos", "digitos", "seis numeros", "cuatro numeros", "tres numeros", fuzzy = true)
+                // Account/identity data: only a credential harvest with supporting fraud context (see CallRiskAccumulator).
+                add(ACCOUNT_DATA_WEIGHT, "numero de cuenta", "numeros de cuenta", "numero de cuentas", "numero de su cuenta",
+                    "datos de su cuenta", "datos bancarios", "datos de su tarjeta", "numero de dni", "su dni",
+                    "numero de documento", fuzzy = false)
             }
             c[FraudConcept.REQUEST] = build {
                 add(1.0, "dime", "digame", "dimelo", "digamelo", "dame", "deme", "damelo", "demelo", "pasame", "paseme", "pasamelo",
@@ -147,7 +159,9 @@ internal class FraudConceptLexicon(
                     "vas a tener problemas", "sabemos donde vives", "evitar el corte", "anular su",
                     "capturar", "carcel", "problema con su cuenta", "cargo no autorizado", "cargo indebido", "se cancelara",
                     "se perdera", "quedara detenido", "quedara pendiente", "se cerrara", "perderas", "perdera", "perderan",
-                    "perder el acceso", "perderas el acceso", "perdera el acceso", "perder tu cuenta", "perder el acceso a")
+                    "perder el acceso", "perderas el acceso", "perdera el acceso", "perder tu cuenta", "perder el acceso a",
+                    "movimiento inesperado", "movimiento extrano", "movimientos inusuales", "movimiento inusual",
+                    "consumo no reconocido")
                 add(0.6, "pierde", "se pierde", "perder", "denuncia", "demanda", fuzzy = false)
                 add(0.5, "problema", "cargo", "cargos", "cobro", "intereses", fuzzy = false)
             }
@@ -166,7 +180,9 @@ internal class FraudConceptLexicon(
                 add(0.6, "a nadie", fuzzy = false)
             }
             c[FraudConcept.MONEY_MOVE] = build {
-                add(1.0, "transfer*", "transfier*", "transfir*", "deposit*", "yape", "yapea*", "yapee*", "yapeo", "yapear", "yapeale",
+                // "transfiera(n)" is a current imperative; listed explicitly because the "iera(n)" exclusion would drop it.
+                add(1.0, "transfer*", "transfier*", "transfir*", "transfiera", "transfieran", "deposit*", "yape", "yapea*",
+                    "yapee*", "yapeo", "yapear", "yapeale",
                     "plin", "pliname", "plinea*", "giro", "girar", "western union", "cuenta segura", "cuenta de resguardo",
                     "cuenta de seguridad", "cuenta puente", "tarjeta de regalo", "gift card", "recarga", "recargar", "recargue",
                     "mover su dinero", "mover sus ahorros", "envie dinero", "mande dinero", "mandes dinero", "enviar dinero",
@@ -202,6 +218,23 @@ internal class FraudConceptLexicon(
                     "operarlo", "cirugia", "secuestr*", "tenemos a tu", "tenemos a su", "atropell*")
                 add(0.6, "tu hijo", "su hijo", "tu hija", "su hija", "tu nieto", "tu nieta", "tu sobrino", "tu sobrina", "soy yo",
                     "tu esposo", "tu esposa", fuzzy = false)
+            }
+            // Violent or extortion threats. Never fuzzy: "pagar algo" must not become "pasar algo", "lastima" not "lastimar".
+            // Kidnapping cues stay in FAMILY_EMERGENCY too, so the family-emergency pattern keeps working.
+            c[FraudConcept.HARM_THREAT] = build {
+                add(1.0, "en la mira", "tengo en la mira", "lo tengo en la mira", "te tenemos vigilad*", "lo tenemos vigilad*",
+                    "te estoy vigilando", "lo estamos vigilando", "te estamos vigilando", "sabemos donde vive*",
+                    "sabemos donde estudia*", "sabemos donde trabaja*", "le va a pasar algo", "te va a pasar algo",
+                    "les va a pasar algo", "vamos a matar*", "te voy a matar", "lo voy a matar", "te vamos a matar",
+                    "lo vamos a matar", "la vamos a matar", "los vamos a matar", "hacerle dano", "hacerte dano",
+                    "no lo vuelves a ver", "no la vuelves a ver", "no lo vuelve a ver", "no la vuelve a ver", "secuestr*",
+                    "tenemos a tu hijo", "tenemos a tu hija", "tenemos a tus hijos", "tenemos a tu esposo", "tenemos a tu esposa",
+                    "tenemos a tu nieto", "tenemos a tu nieta", "tenemos a tu familia", "tenemos a tu hermano",
+                    "tenemos a tu hermana", "tenemos a tu mama", "tenemos a tu papa", "pagar el rescate", "pague el rescate",
+                    "paga el rescate", "plata o plomo", fuzzy = false)
+                // Ambiguous alone ("me voy a matar estudiando", "equipo de rescate"): context only.
+                add(0.6, "matar*", "lastimar*", "rescate", "cupo", "plata o", "pagas o", "a tu familia", "a tus hijos",
+                    "a tus hermanos", "a tu hijo", "a tu hija", "a su familia", "a sus hijos", fuzzy = false)
             }
             val m = LinkedHashMap<FraudMarker, List<LexiconPattern>>()
             m[FraudMarker.PROTECTIVE] = build {

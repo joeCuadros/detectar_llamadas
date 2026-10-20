@@ -13,6 +13,7 @@ internal object FraudPatternCopy {
         FraudPattern.IMPERSONATION_PRESSURE -> "alguien dice ser de un banco, empresa o autoridad y le presiona por sus datos o su dinero"
         FraudPattern.SENSITIVE_DATA_PRESSURE -> "le presionan para que entregue datos privados, como claves o códigos"
         FraudPattern.COERCIVE_REQUEST -> "le exigen algo con un plazo y con amenazas"
+        FraudPattern.EXTORTION_THREAT -> "le amenazan con hacerle daño o dañar a su familia (posible extorsión)"
     }
 
     /** Short label for the call history timeline. */
@@ -24,6 +25,7 @@ internal object FraudPatternCopy {
         FraudPattern.IMPERSONATION_PRESSURE -> "dice ser una entidad y presiona"
         FraudPattern.SENSITIVE_DATA_PRESSURE -> "presión por datos privados"
         FraudPattern.COERCIVE_REQUEST -> "exigencia con plazo y amenaza"
+        FraudPattern.EXTORTION_THREAT -> "amenaza o extorsión"
     }
 
     fun parse(name: String): FraudPattern? = FraudPattern.entries.firstOrNull { it.name == name }
