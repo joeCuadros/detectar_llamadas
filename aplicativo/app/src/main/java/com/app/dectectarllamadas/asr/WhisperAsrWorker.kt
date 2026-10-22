@@ -27,7 +27,7 @@ internal object WhisperModels {
         if (base.isFile) return WhisperModelChoice("base",base)
         check(!requireBase) { "Explicit base CPU profile requires the original base model" }
         val tiny = File(filesDir,"models/ggml-tiny.bin")
-        check(tiny.isFile) { "Falta modelo local base o tiny multilingÃ¼e" }
+        check(tiny.isFile) { "Falta modelo local base o tiny multilingüe" }
         return WhisperModelChoice("tiny",tiny)
     }
 }
@@ -54,12 +54,15 @@ private class NativeFeatureRecognizer(model: File, private val threads: Int) : F
 /** The receiver only copies a bounded job. One worker exclusively owns native model lifecycle. */
 internal class WhisperAsrWorker(private val filesDir: File,
     private val contextWorker: ContextWorker? = null,
+    private val modelProvisioner: WhisperModelProvisioner? = null,
     private val recognizerFactory: ((File) -> FeatureRecognizer)? = null) {
     companion object {
         /** Lower than default (0), above THREAD_PRIORITY_BACKGROUND (10). */
         private const val INFERENCE_NICE = 5
         /** Bound on events held for the next call while the previous call's final finishes. */
         private const val MAX_HELD_EVENTS = 64
+        /** Pause between model download attempts while offline. */
+        private const val PROVISION_RETRY_MS = 30_000L
         private val publishedStatus = MutableStateFlow(WhisperAsrStatus())
         val statusUpdates: StateFlow<WhisperAsrStatus> = publishedStatus.asStateFlow()
         val status: WhisperAsrStatus get() = publishedStatus.value
@@ -72,7 +75,7 @@ internal class WhisperAsrWorker(private val filesDir: File,
     private val lock = Object()
     private val fileIdentity = UUID.randomUUID().toString().take(8)
     private val owner: Long = synchronized(statusLock) { ++nextOwner; statusOwner = nextOwner; nextOwner }
-    private var stopped = false
+    @Volatile private var stopped = false
     private var holding = false
     private val heldEvents = ArrayDeque<MelEvent>()
     private var generation = 0L
@@ -132,7 +135,7 @@ internal class WhisperAsrWorker(private val filesDir: File,
     }
     private fun publish(message: String, busy: Boolean = false) {
         synchronized(statusLock) {
-            if (statusOwner == owner) publishedStatus.value = WhisperAsrStatus("[$modelName/es; ${runtimeLabel()}] $message Â· calidad no validada",displayedText().takeLast(12000),incomplete,busy)
+            if (statusOwner == owner) publishedStatus.value = WhisperAsrStatus("[$modelName/es; ${runtimeLabel()}] $message · calidad no validada",displayedText().takeLast(12000),incomplete,busy)
         }
     }
     fun accept(event: MelEvent) = synchronized(lock) {
@@ -176,7 +179,7 @@ internal class WhisperAsrWorker(private val filesDir: File,
             is MelEvent.Window -> {
                 if (event.session != session) return@synchronized
                 if(event.offset <= lastCommittedOffset) return@synchronized
-                if (event.quiet) { contextWorker?.submit(ContextEvent.Unknown(event.session,generation,"quiet_window",offset=event.offset,endOffset=event.endOffset)); publish("Ventana sin seÃ±al de voz; no se transcribe"); return@synchronized }
+                if (event.quiet) { contextWorker?.submit(ContextEvent.Unknown(event.session,generation,"quiet_window",offset=event.offset,endOffset=event.endOffset)); publish("Ventana sin señal de voz; no se transcribe"); return@synchronized }
                 if (modelError != null) { contextWorker?.submit(ContextEvent.Unknown(event.session,generation,"model_unavailable")); incomplete = true; publish(modelError!!); return@synchronized }
                 val queued = pending?.window
                 if (queued != null) {
@@ -190,7 +193,7 @@ internal class WhisperAsrWorker(private val filesDir: File,
                         }
                         incomplete = true
                         contextWorker?.submit(ContextEvent.Unknown(event.session,generation,"asr_final_queue_overflow",offset=event.offset,endOffset=event.endOffset))
-                        transcript = (transcript + "\n[Incompleta: final omitido offset=${event.offset}, duraciÃ³n=${event.realFrames*10} ms; final previo conservado]\n").takeLast(120000)
+                        transcript = (transcript + "\n[Incompleta: final omitido offset=${event.offset}, duración=${event.realFrames*10} ms; final previo conservado]\n").takeLast(120000)
                         publish("ASR saturado: final pendiente conservado, nuevo final omitido",true)
                         savePending = snapshot(); lock.notifyAll(); return@synchronized
                     }
@@ -199,14 +202,14 @@ internal class WhisperAsrWorker(private val filesDir: File,
                     if(event.provisional && event.offset == queued.offset && event.realFrames <= queued.realFrames) return@synchronized
                 }
                 pending = newJob(event); lock.notifyAll()
-                publish("Whisper transcribiendo caracterÃ­sticas",true)
+                publish("Whisper transcribiendo características",true)
             }
             is MelEvent.Ended -> {
                 if(event.session != session) return@synchronized
                 ended = true; incomplete = incomplete || event.incomplete
                 contextWorker?.submit(ContextEvent.Ended(event.session,generation,event.incomplete))
                 if(!inFlight && pending == null && deferredFinal == null) contextWorker?.submit(ContextEvent.Drained(event.session,generation))
-                publish(if (incomplete) "Llamada terminada: transcripciÃ³n incompleta" else "Llamada terminada; finalizando ASR",pending != null || inFlight)
+                publish(if (incomplete) "Llamada terminada: transcripción incompleta" else "Llamada terminada; finalizando ASR",pending != null || inFlight)
                 savePending = snapshot()
                 lock.notifyAll()
             }
@@ -253,12 +256,13 @@ internal class WhisperAsrWorker(private val filesDir: File,
             val capacity = if (recognizerFactory == null) WhisperNative.cpuThreadCapacity()
                 else maxOf(1,Runtime.getRuntime().availableProcessors())
             val profile = requested.forHardware(capacity)
+            if (modelProvisioner != null && !provisionModel(modelProvisioner)) return
             val selected = WhisperModels.select(filesDir,profile.requireBase)
-            synchronized(lock) { modelName = selected.name; runtimeProfile = profile }
+            synchronized(lock) { modelName = selected.name; runtimeProfile = profile; modelError = null }
             recognizer = recognizerFactory?.invoke(selected.file)
                 ?: NativeFeatureRecognizer(selected.file,profile.effectiveThreads)
             synchronized(lock) { cancellationRecognizer = recognizer }
-            synchronized(lock) { if (!stopped) publish(if(pending != null) "Whisper transcribiendo caracterÃ­sticas" else "Whisper listo: espaÃ±ol, offline",pending != null) }
+            synchronized(lock) { if (!stopped) publish(if(pending != null) "Whisper transcribiendo características" else "Whisper listo: español, offline",pending != null) }
             while (true) {
                 var saved: Saved? = null
                 val job = synchronized(lock) {
@@ -319,11 +323,11 @@ internal class WhisperAsrWorker(private val filesDir: File,
                             savePending = snapshot()
                             if(ended && pending == null && deferredFinal == null) contextWorker?.submit(ContextEvent.Drained(w.session,generation))
                             publish(when {
-                                pending != null -> "Whisper transcribiendo caracterÃ­sticas"
+                                pending != null -> "Whisper transcribiendo características"
                                 provisionalText.isNotBlank() -> "PROVISIONAL: texto recalculable al crecer el contexto"
-                                ended && incomplete -> "TranscripciÃ³n final incompleta"
-                                ended -> "TranscripciÃ³n final disponible"
-                                else -> "TranscripciÃ³n parcial; esperando mÃ¡s voz"
+                                ended && incomplete -> "Transcripción final incompleta"
+                                ended -> "Transcripción final disponible"
+                                else -> "Transcripción parcial; esperando más voz"
                             },pending != null)
                         }
                     }
@@ -361,6 +365,33 @@ internal class WhisperAsrWorker(private val filesDir: File,
             recognizer?.close()
         }
     }
+    /** Downloads the model when missing, retrying until it succeeds; false once the worker stops.
+     * While it runs, [modelError] holds the status so incoming windows are marked unavailable. */
+    private fun provisionModel(provisioner: WhisperModelProvisioner): Boolean {
+        fun show(message: String, busy: Boolean) = synchronized(lock) {
+            modelError = message
+            if (!stopped) publish(message, busy)
+        }
+        while (!stopped) {
+            try {
+                provisioner.ensure(filesDir, { show("Descargando modelo de voz (una sola vez): $it %", true) }) { stopped }
+                return true
+            } catch (e: Exception) {
+                if (stopped) return false
+                show("Sin modelo de voz: conéctate a internet; reintentando…", false)
+                synchronized(lock) {
+                    // accept() notifies on every event: wait out the full pause unless stopped.
+                    val deadline = System.nanoTime() + PROVISION_RETRY_MS * 1_000_000
+                    while (!stopped) {
+                        val left = (deadline - System.nanoTime()) / 1_000_000
+                        if (left <= 0) break
+                        lock.wait(left)
+                    }
+                }
+            }
+        }
+        return false
+    }
     private fun persist(saved: Saved) {
         val key = saved.session
         val directory = File(filesDir,"transcripts").apply { mkdirs() }
@@ -371,15 +402,15 @@ internal class WhisperAsrWorker(private val filesDir: File,
         // Android/POSIX rename atomically replaces the old revision. Windows JVM
         // tests require removing the existing target first (not an Android path).
         if (!partial.renameTo(target)) {
-            check(System.getProperty("os.name")?.startsWith("Windows") == true) { "No se pudo publicar transcripciÃ³n local" }
+            check(System.getProperty("os.name")?.startsWith("Windows") == true) { "No se pudo publicar transcripción local" }
             // Concurrent JVM test/UI readers briefly hold Windows file locks.
             // Bounded retry on the disk owner only; receiver is never delayed.
             var removed = !target.exists() || target.delete()
             repeat(20) {
                 if(!removed) { Thread.sleep(10); removed = !target.exists() || target.delete() }
             }
-            check(removed) { "No se pudo reemplazar transcripciÃ³n local" }
-            check(partial.renameTo(target)) { "No se pudo publicar transcripciÃ³n local" }
+            check(removed) { "No se pudo reemplazar transcripción local" }
+            check(partial.renameTo(target)) { "No se pudo publicar transcripción local" }
         }
     }
     private fun metrics(job: Job, startNs: Long, endNs: Long, accepted: Boolean, failed: Boolean, cancelled: Boolean, result: WhisperResult?,

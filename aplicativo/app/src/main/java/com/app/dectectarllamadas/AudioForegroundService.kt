@@ -22,6 +22,7 @@ import java.util.UUID
 import kotlin.concurrent.thread
 import com.app.dectectarllamadas.asr.MelSessionAssembler
 import com.app.dectectarllamadas.asr.WhisperAsrWorker
+import com.app.dectectarllamadas.asr.WhisperModelProvisioner
 import com.app.dectectarllamadas.context.ContextWorker
 import com.app.dectectarllamadas.context.fraud.FraudWorker
 
@@ -80,7 +81,7 @@ class AudioForegroundService : Service() {
                     com.app.dectectarllamadas.alert.FamilyAlertRuntime.start(applicationContext, "service-$token")
                 }.onFailure { Log.e(TAG, "Family alert runtime unavailable", it) }.getOrNull()
                 contextWorker = ContextWorker(fraudWorker = FraudWorker())
-                asr = WhisperAsrWorker(filesDir,contextWorker)
+                asr = WhisperAsrWorker(filesDir,contextWorker,WhisperModelProvisioner())
                 receiverThread = thread(name = "SppReceiver") {
                     // The SPP reader must keep draining RFCOMM while Whisper saturates every core;
                     // a starved reader stalls the ESP32 link and the gap is lost audio.
